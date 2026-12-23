@@ -4,11 +4,11 @@
       <!-- Grape Hero Brand Banner -->
       <div class="bg-grape rounded-3xl p-5 sm:p-7 text-center shadow-[0_6px_0_#261162]">
         <div class="flex justify-center mb-2.5 sm:mb-3">
-          <HubbubLogo size="md" theme="dark" class="sm:hidden" />
-          <HubbubLogo size="lg" theme="dark" class="hidden sm:inline-flex" />
+          <QuibbleLogo size="md" theme="dark" class="sm:hidden" />
+          <QuibbleLogo size="lg" theme="dark" class="hidden sm:inline-flex" />
         </div>
         <p class="text-white/90 font-semibold text-sm sm:text-base">
-          Trivia night, wherever your people are.
+          Friendly debates, settled fast.
         </p>
       </div>
 
@@ -33,18 +33,16 @@
               autocomplete="email"
               required
               class="hb-input"
-              placeholder="selam@hubbub.app"
+              placeholder="you@example.com"
             />
           </div>
 
           <div>
             <label class="block text-ink text-sm font-bold mb-1.5">Password</label>
-            <input
+            <PasswordInput
               v-model="password"
-              type="password"
               autocomplete="current-password"
               required
-              class="hb-input"
               placeholder="••••••••"
             />
           </div>
@@ -58,8 +56,12 @@
           </button>
         </form>
 
+        <div class="mt-4">
+          <SocialAuthButtons />
+        </div>
+
         <div class="mt-5 sm:mt-6 text-center text-sm text-ink-muted">
-          New to hubbub?
+          New to quibble?
           <router-link to="/register" class="text-grape hover:underline font-extrabold">
             Create an account
           </router-link>
@@ -73,7 +75,9 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../store/auth'
-import HubbubLogo from '../components/HubbubLogo.vue'
+import QuibbleLogo from '../components/QuibbleLogo.vue'
+import SocialAuthButtons from '../components/SocialAuthButtons.vue'
+import PasswordInput from '../components/PasswordInput.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

@@ -23,7 +23,7 @@ func NewUserHandler(userService *users.UserService, gamificationService *game.Ga
 }
 
 type ChangePasswordRequest struct {
-	CurrentPassword string `json:"current_password" binding:"required"`
+	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password" binding:"required,min=6,max=128"`
 }
 

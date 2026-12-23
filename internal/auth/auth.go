@@ -17,19 +17,21 @@ var (
 )
 
 type User struct {
-	ID            int       `json:"id"`
-	Username      string    `json:"username"`
-	Email         string    `json:"email"`
-	PasswordHash  string    `json:"-"`
-	Avatar        string    `json:"avatar"`
-	XP            int       `json:"xp"`
-	TotalXP       int       `json:"total_xp"`
-	XPToNextLevel int       `json:"xp_to_next_level"`
-	Level         int       `json:"level"`
-	Rank          string    `json:"rank"`
-	EloRating     int       `json:"elo_rating"`
-	IsAdmin       bool      `json:"is_admin"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID                 int       `json:"id"`
+	Username           string    `json:"username"`
+	Email              string    `json:"email"`
+	PasswordHash       string    `json:"-"`
+	HasPassword        bool      `json:"has_password"`
+	ConnectedProviders []string  `json:"connected_providers,omitempty"`
+	Avatar             string    `json:"avatar"`
+	XP                 int       `json:"xp"`
+	TotalXP            int       `json:"total_xp"`
+	XPToNextLevel      int       `json:"xp_to_next_level"`
+	Level              int       `json:"level"`
+	Rank               string    `json:"rank"`
+	EloRating          int       `json:"elo_rating"`
+	IsAdmin            bool      `json:"is_admin"`
+	CreatedAt          time.Time `json:"created_at"`
 }
 
 type AuthService struct {
@@ -74,6 +76,7 @@ func (s *AuthService) Register(username, email, password string) (*User, error) 
 		return nil, err
 	}
 
+	user.HasPassword = true
 	user.XPToNextLevel = 100 * user.Level
 	return user, nil
 }
@@ -83,7 +86,7 @@ func (s *AuthService) Login(email, password string) (string, *User, error) {
 	email = strings.TrimSpace(strings.ToLower(email))
 
 	query := `
-		SELECT id, username, email, password_hash, avatar, xp, total_xp, level, rank, elo_rating, is_admin, created_at
+		SELECT id, username, email, COALESCE(password_hash, ''), avatar, xp, total_xp, level, rank, elo_rating, is_admin, created_at
 		FROM users WHERE LOWER(email) = $1
 	`
 
@@ -99,11 +102,17 @@ func (s *AuthService) Login(email, password string) (string, *User, error) {
 		return "", nil, err
 	}
 
+	if strings.TrimSpace(user.PasswordHash) == "" {
+		return "", nil, ErrInvalidCredentials
+	}
+
 	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password))
 	if err != nil {
 		return "", nil, ErrInvalidCredentials
 	}
 
+	user.HasPassword = true
+	user.ConnectedProviders, _ = s.ListConnectedProviders(user.ID)
 	user.XPToNextLevel = 100 * user.Level
 
 	token, err := s.GenerateToken(user.ID, user.Username)

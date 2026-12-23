@@ -21,6 +21,8 @@ type User struct {
 	Username            string    `json:"username"`
 	Email               string    `json:"email"`
 	Avatar              string    `json:"avatar"`
+	HasPassword         bool      `json:"has_password"`
+	ConnectedProviders  []string  `json:"connected_providers"`
 	XP                  int       `json:"xp"`
 	TotalXP             int       `json:"total_xp"`
 	XPToNextLevel       int       `json:"xp_to_next_level"`
@@ -88,18 +90,28 @@ func ComputeEloTier(elo int) string {
 // GetUserByID fetches a full user profile by ID (for authenticated self / internal use).
 func (s *UserService) GetUserByID(userID int) (*User, error) {
 	query := `
-		SELECT id, username, email, avatar, xp, total_xp, level, rank, elo_rating, is_admin, total_correct_answers, created_at, updated_at
+		SELECT id, username, email, avatar, COALESCE(password_hash, '') <> '', xp, total_xp, level, rank, elo_rating, is_admin, total_correct_answers, created_at, updated_at
 		FROM users WHERE id = $1
 	`
 
-	user := &User{}
+	user := &User{ConnectedProviders: []string{}}
 	err := s.DB.QueryRow(query, userID).Scan(
-		&user.ID, &user.Username, &user.Email, &user.Avatar,
+		&user.ID, &user.Username, &user.Email, &user.Avatar, &user.HasPassword,
 		&user.XP, &user.TotalXP, &user.Level, &user.Rank, &user.EloRating, &user.IsAdmin,
 		&user.TotalCorrectAnswers, &user.CreatedAt, &user.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	if rows, err := s.DB.Query(`SELECT provider FROM oauth_accounts WHERE user_id = $1 ORDER BY provider`, userID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err == nil {
+				user.ConnectedProviders = append(user.ConnectedProviders, p)
+			}
+		}
 	}
 
 	user.XPToNextLevel = GetLevelThreshold(user.Level)
@@ -189,15 +201,17 @@ func (s *UserService) UpdateProfile(userID int, updates UserUpdate) (*User, erro
 	return s.GetUserByID(userID)
 }
 
-// ChangePassword verifies currentPassword and updates password_hash to newPassword.
+// ChangePassword verifies currentPassword (when a password already exists) and updates password_hash to newPassword.
 func (s *UserService) ChangePassword(userID int, currentPassword, newPassword string) error {
 	var hash string
-	if err := s.DB.QueryRow(`SELECT password_hash FROM users WHERE id = $1`, userID).Scan(&hash); err != nil {
+	if err := s.DB.QueryRow(`SELECT COALESCE(password_hash, '') FROM users WHERE id = $1`, userID).Scan(&hash); err != nil {
 		return err
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)); err != nil {
-		return ErrInvalidPassword
+	if strings.TrimSpace(hash) != "" {
+		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)); err != nil {
+			return ErrInvalidPassword
+		}
 	}
 
 	newHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)

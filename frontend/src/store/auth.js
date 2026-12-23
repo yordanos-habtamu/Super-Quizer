@@ -50,6 +50,26 @@ export const useAuthStore = defineStore('auth', {
             }
         },
 
+        async completeOAuth(ticket) {
+            try {
+                const response = await api.auth.exchangeOAuthTicket(ticket)
+
+                this.token = response.data.token
+                this.user = response.data.user
+                this.isAuthenticated = true
+
+                localStorage.setItem('auth_token', response.data.token)
+                localStorage.setItem('user', JSON.stringify(response.data.user))
+
+                return { success: true }
+            } catch (error) {
+                return {
+                    success: false,
+                    error: error.response?.data?.error || 'Social sign-in failed',
+                }
+            }
+        },
+
         logout() {
             ws.disconnect()
             this.user = null

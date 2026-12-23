@@ -18,6 +18,11 @@ const router = createRouter({
             name: 'Register',
             component: () => import('../views/RegisterView.vue'),
         },
+        {
+            path: '/auth/callback',
+            name: 'AuthCallback',
+            component: () => import('../views/AuthCallbackView.vue'),
+        },
         // Authenticated pages wrapped in the persistent AppLayout navbar
         {
             path: '/',

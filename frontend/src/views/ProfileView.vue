@@ -173,13 +173,12 @@
             </div>
             <div class="md:col-span-2">
               <label class="block text-xs font-extrabold uppercase text-ink-muted mb-1">API Key</label>
-              <input
+              <PasswordInput
                 v-model="llmForm.apiKey"
-                type="password"
                 required
                 minlength="8"
                 placeholder="Paste your provider API key..."
-                class="hb-input !py-2.5"
+                input-class="!py-2.5"
               />
             </div>
             <button type="submit" :disabled="savingLLMKey" class="w-full hb-btn-grape !py-2.5 text-sm">
@@ -188,20 +187,74 @@
           </form>
         </div>
 
-        <!-- Change Password -->
+        <!-- Connected Social Accounts -->
         <div class="hb-card p-4 sm:p-6 space-y-4">
-          <h2 class="text-lg sm:text-xl font-extrabold text-ink">Change Password</h2>
-          <form @submit.prevent="handleChangePassword" class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-end">
-            <div>
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-ink">Connected Accounts</h2>
+            <p class="text-xs sm:text-sm text-ink-muted font-medium mt-0.5">
+              Link Google or Facebook for one-tap sign-in on any device.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div
+              v-for="provider in socialProviders"
+              :key="provider.id"
+              class="p-3.5 rounded-2xl bg-lavender-soft border border-lavender-border flex items-center justify-between gap-3"
+            >
+              <div class="min-w-0">
+                <p class="font-extrabold text-sm text-ink">{{ provider.label }}</p>
+                <p class="text-xs font-semibold" :class="isProviderConnected(provider.id) ? 'text-mint-dark' : 'text-ink-muted'">
+                  {{ isProviderConnected(provider.id) ? 'Connected' : 'Not connected' }}
+                </p>
+              </div>
+              <button
+                v-if="isProviderConnected(provider.id)"
+                type="button"
+                @click="disconnectOAuth(provider.id)"
+                :disabled="oauthBusy === provider.id"
+                class="hb-btn-outline !py-1.5 !px-3 !min-h-[36px] text-xs shrink-0"
+              >
+                {{ oauthBusy === provider.id ? '...' : 'Disconnect' }}
+              </button>
+              <button
+                v-else
+                type="button"
+                @click="connectOAuth(provider.id)"
+                :disabled="oauthBusy === provider.id"
+                class="hb-btn-grape !py-1.5 !px-3.5 !min-h-[36px] text-xs shrink-0"
+              >
+                {{ oauthBusy === provider.id ? '...' : 'Connect' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Change / Set Password -->
+        <div class="hb-card p-4 sm:p-6 space-y-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-ink">
+              {{ profile.has_password === false ? 'Set a Password' : 'Change Password' }}
+            </h2>
+            <p v-if="profile.has_password === false" class="text-xs sm:text-sm text-ink-muted font-medium mt-0.5">
+              You signed in with a social account. Add a password anytime if you also want email sign-in.
+            </p>
+          </div>
+          <form
+            @submit.prevent="handleChangePassword"
+            class="grid grid-cols-1 gap-3.5 items-end"
+            :class="profile.has_password === false ? 'md:grid-cols-2' : 'md:grid-cols-3'"
+          >
+            <div v-if="profile.has_password !== false">
               <label class="block text-xs font-extrabold uppercase text-ink-muted mb-1">Current password</label>
-              <input v-model="passwordForm.current" type="password" required class="hb-input !py-2.5" />
+              <PasswordInput v-model="passwordForm.current" autocomplete="current-password" required input-class="!py-2.5" />
             </div>
             <div>
               <label class="block text-xs font-extrabold uppercase text-ink-muted mb-1">New password</label>
-              <input v-model="passwordForm.next" type="password" required minlength="6" class="hb-input !py-2.5" />
+              <PasswordInput v-model="passwordForm.next" autocomplete="new-password" required minlength="6" input-class="!py-2.5" />
             </div>
             <button type="submit" :disabled="savingPassword" class="w-full hb-btn-outline !py-2.5 text-sm">
-              {{ savingPassword ? 'Updating...' : 'Update password' }}
+              {{ savingPassword ? 'Saving...' : (profile.has_password === false ? 'Set password' : 'Update password') }}
             </button>
           </form>
         </div>
@@ -210,7 +263,7 @@
         <div class="lg:hidden pt-1">
           <button @click="handleLogout" class="w-full hb-btn-outline text-sm">
             <LogOut class="w-4 h-4" :stroke-width="2.4" />
-            <span>Log out of hubbub</span>
+            <span>Log out of quibble</span>
           </button>
         </div>
       </template>
@@ -227,6 +280,7 @@ import { useAuthStore } from '../store/auth'
 import { useNotificationStore } from '../store/notifications'
 import UserAvatar from '../components/UserAvatar.vue'
 import AchievementIcon from '../components/AchievementIcon.vue'
+import PasswordInput from '../components/PasswordInput.vue'
 import { AVATAR_PRESETS } from '../constants/avatars'
 
 const route = useRoute()
@@ -246,6 +300,15 @@ const passwordForm = ref({ current: '', next: '' })
 const llmKeys = ref([])
 const savingLLMKey = ref(false)
 const llmForm = ref({ provider: 'gemini', apiKey: '' })
+const oauthBusy = ref('')
+const socialProviders = [
+  { id: 'google', label: 'Google' },
+  { id: 'facebook', label: 'Facebook' },
+]
+
+const isProviderConnected = (providerId) =>
+  Array.isArray(profile.value?.connected_providers) &&
+  profile.value.connected_providers.includes(providerId)
 
 const targetUserId = computed(() => (route.params.id ? parseInt(route.params.id, 10) : null))
 const isOwnProfile = computed(() => !targetUserId.value || targetUserId.value === authStore.user?.id)
@@ -315,12 +378,46 @@ const handleChangePassword = async () => {
   savingPassword.value = true
   try {
     await api.users.changePassword(passwordForm.value.current, passwordForm.value.next)
-    notifications.success('Password updated!')
+    notifications.success(profile.value?.has_password === false ? 'Password set!' : 'Password updated!')
     passwordForm.value = { current: '', next: '' }
+    await authStore.refreshUser()
+    if (profile.value) {
+      profile.value.has_password = true
+    }
   } catch (err) {
     notifications.error(err.response?.data?.error || 'Failed to update password')
   } finally {
     savingPassword.value = false
+  }
+}
+
+const connectOAuth = async (provider) => {
+  oauthBusy.value = provider
+  try {
+    const res = await api.users.startLinkOAuth(provider)
+    if (res.data?.auth_url) {
+      window.location.href = res.data.auth_url
+    }
+  } catch (err) {
+    notifications.error(err.response?.data?.error || `Could not start ${provider} linking`)
+    oauthBusy.value = ''
+  }
+}
+
+const disconnectOAuth = async (provider) => {
+  if (!confirm(`Disconnect ${provider} from your quibble account?`)) return
+  oauthBusy.value = provider
+  try {
+    const res = await api.users.unlinkOAuth(provider)
+    if (profile.value) {
+      profile.value.connected_providers = res.data?.connected_providers || []
+    }
+    await authStore.refreshUser()
+    notifications.success(`${provider[0].toUpperCase() + provider.slice(1)} disconnected`)
+  } catch (err) {
+    notifications.error(err.response?.data?.error || `Could not disconnect ${provider}`)
+  } finally {
+    oauthBusy.value = ''
   }
 }
 
@@ -357,6 +454,15 @@ const handleLogout = () => {
   router.push('/login')
 }
 
-onMounted(loadProfile)
+onMounted(() => {
+  if (route.query.oauth_linked) {
+    notifications.success(`${String(route.query.oauth_linked)} account linked!`)
+    router.replace({ path: route.path })
+  } else if (route.query.oauth_error) {
+    notifications.error(String(route.query.oauth_error))
+    router.replace({ path: route.path })
+  }
+  loadProfile()
+})
 watch(() => route.params.id, loadProfile)
 </script>
