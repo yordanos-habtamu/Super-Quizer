@@ -15,13 +15,21 @@ import (
 )
 
 type Config struct {
-	DB            *sql.DB
-	RedisClient   *redis.Client
-	JWTSecret     string
-	EncryptionKey string
-	ServerLLMKeys map[string]string
-	Port          string
-	CORSOrigins   []string
+	DB                  *sql.DB
+	RedisClient         *redis.Client
+	JWTSecret           string
+	EncryptionKey       string
+	ServerLLMKeys       map[string]string
+	Port                string
+	CORSOrigins         []string
+	FrontendURL         string
+	StaticDir           string
+	GoogleClientID      string
+	GoogleClientSecret  string
+	GoogleRedirectURL   string
+	FacebookAppID       string
+	FacebookAppSecret   string
+	FacebookRedirectURL string
 }
 
 func LoadConfig() *Config {
@@ -64,15 +72,25 @@ func LoadConfig() *Config {
 		log.Println("Database connected successfully")
 	}
 
-	// Redis configuration
-	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
-	redisPassword := getEnv("REDIS_PASSWORD", "")
-
-	redisClient := redis.NewClient(&redis.Options{
-		Addr:     redisAddr,
-		Password: redisPassword,
-		DB:       0,
-	})
+	// Redis configuration (supports REDIS_URL for Render/cloud or REDIS_ADDR + REDIS_PASSWORD locally)
+	var redisClient *redis.Client
+	if redisURL := strings.TrimSpace(os.Getenv("REDIS_URL")); redisURL != "" {
+		opt, err := redis.ParseURL(redisURL)
+		if err != nil {
+			log.Printf("Warning: Failed to parse REDIS_URL, falling back to REDIS_ADDR: %v", err)
+		} else {
+			redisClient = redis.NewClient(opt)
+		}
+	}
+	if redisClient == nil {
+		redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
+		redisPassword := getEnv("REDIS_PASSWORD", "")
+		redisClient = redis.NewClient(&redis.Options{
+			Addr:     redisAddr,
+			Password: redisPassword,
+			DB:       0,
+		})
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -101,24 +119,53 @@ func LoadConfig() *Config {
 	}
 
 	port := getEnv("PORT", "7000")
+	renderURL := strings.TrimRight(strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_URL")), "/")
+	frontendURL := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
+	if frontendURL == "" {
+		if renderURL != "" {
+			frontendURL = renderURL
+		} else {
+			frontendURL = "http://localhost:5173"
+		}
+	}
+	staticDir := strings.TrimSpace(os.Getenv("STATIC_DIR"))
 
 	corsRaw := getEnv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
 	var corsOrigins []string
-	for _, origin := range strings.Split(corsRaw, ",") {
-		trimmed := strings.TrimSpace(origin)
-		if trimmed != "" {
+	seenOrigins := map[string]bool{}
+	addOrigin := func(origin string) {
+		trimmed := strings.TrimRight(strings.TrimSpace(origin), "/")
+		if trimmed != "" && !seenOrigins[trimmed] {
+			seenOrigins[trimmed] = true
 			corsOrigins = append(corsOrigins, trimmed)
 		}
 	}
+	for _, origin := range strings.Split(corsRaw, ",") {
+		addOrigin(origin)
+	}
+	if renderURL != "" {
+		addOrigin(renderURL)
+	}
+	if frontendURL != "" {
+		addOrigin(frontendURL)
+	}
 
 	return &Config{
-		DB:            db,
-		RedisClient:   redisClient,
-		JWTSecret:     jwtSecret,
-		EncryptionKey: encryptionKey,
-		ServerLLMKeys: serverLLMKeys,
-		Port:          port,
-		CORSOrigins:   corsOrigins,
+		DB:                  db,
+		RedisClient:         redisClient,
+		JWTSecret:           jwtSecret,
+		EncryptionKey:       encryptionKey,
+		ServerLLMKeys:       serverLLMKeys,
+		Port:                port,
+		CORSOrigins:         corsOrigins,
+		FrontendURL:         frontendURL,
+		StaticDir:           staticDir,
+		GoogleClientID:      strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GoogleClientSecret:  strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
+		GoogleRedirectURL:   strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URL")),
+		FacebookAppID:       strings.TrimSpace(os.Getenv("FACEBOOK_APP_ID")),
+		FacebookAppSecret:   strings.TrimSpace(os.Getenv("FACEBOOK_APP_SECRET")),
+		FacebookRedirectURL: strings.TrimSpace(os.Getenv("FACEBOOK_REDIRECT_URL")),
 	}
 }
 

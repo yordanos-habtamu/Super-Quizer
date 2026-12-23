@@ -1,0 +1,55 @@
+databases:
+  - name: quibble-db
+    databaseName: quizapp
+    user: quibble
+    plan: free
+    region: oregon
+
+services:
+  - type: keyvalue
+    name: quibble-redis
+    plan: free
+    region: oregon
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
+  - type: web
+    name: quibble
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: STATIC_DIR
+        value: /app/static
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: https://*.onrender.com
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: quibble-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: quibble-redis
+          property: connectionString
+      # Optional AI & Social Sign-In keys — configure later in the Render Dashboard
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -138,6 +140,8 @@ func main() {
 	// HTTP & WebSocket handlers
 	rateLimiter := api.NewRateLimiter(cfg.RedisClient)
 	authHandler := api.NewAuthHandler(authService, gamificationService)
+	oauthHandler := api.NewOAuthHandler(authService, gamificationService, cfg)
+	shareHandler := api.NewShareHandler(cfg.DB, cfg)
 	userHandler := api.NewUserHandler(userService, gamificationService)
 	friendsHandler := api.NewFriendsHandler(friendsService, gamificationService, hub)
 	quizHandler := api.NewQuizHandler(quizService, gamificationService)
@@ -182,11 +186,19 @@ func main() {
 	apiV1 := router.Group("/api/v1")
 	{
 		authGroup := apiV1.Group("/auth")
-		authGroup.Use(rateLimiter.Middleware("auth", 20, time.Minute))
+		authGroup.Use(rateLimiter.Middleware("auth", 30, time.Minute))
 		{
 			authGroup.POST("/register", authHandler.Register)
 			authGroup.POST("/login", authHandler.Login)
+			authGroup.GET("/providers", oauthHandler.GetProviders)
+			authGroup.GET("/oauth/:provider", oauthHandler.StartOAuth)
+			authGroup.GET("/oauth/:provider/callback", oauthHandler.HandleCallback)
+			authGroup.POST("/oauth/exchange", oauthHandler.ExchangeTicket)
 		}
+
+		// Public Open Graph share cards (created only when a user opts in)
+		apiV1.GET("/share/:token", shareHandler.RenderSharePage)
+		apiV1.GET("/share/:token/card.svg", shareHandler.RenderShareCardSVG)
 
 		apiV1.GET("/ws", wsHandler.HandleWebSocket)
 
@@ -195,6 +207,8 @@ func main() {
 		{
 			// Users
 			protected.GET("/users/me", userHandler.GetCurrentUser)
+			protected.POST("/users/me/oauth/:provider/start", oauthHandler.StartLinkOAuth)
+			protected.DELETE("/users/me/oauth/:provider", oauthHandler.UnlinkProvider)
 			protected.PUT("/users/profile", userHandler.UpdateProfile)
 			protected.PUT("/users/password", userHandler.ChangePassword)
 			protected.GET("/users/stats", userHandler.GetUserStats)
@@ -227,6 +241,7 @@ func main() {
 			// Matches
 			protected.GET("/matches/active", matchHandler.GetActiveMatch)
 			protected.GET("/matches/:id", matchHandler.GetMatchDetail)
+			protected.POST("/matches/:id/share", shareHandler.CreateMatchShare)
 
 			// LLM Quiz Generation & BYOK Keys (rate-limited generation)
 			protected.GET("/llm/keys", llmHandler.ListKeys)
@@ -302,6 +317,51 @@ func main() {
 			"redis":    redisStatus,
 		})
 	})
+
+	// Optional unified SPA static hosting (used in single-container production deploys such as Render)
+	if cfg.StaticDir != "" {
+		absStaticDir, err := filepath.Abs(cfg.StaticDir)
+		if err == nil {
+			if info, statErr := os.Stat(absStaticDir); statErr == nil && info.IsDir() {
+				indexPath := filepath.Join(absStaticDir, "index.html")
+				slog.Info("Serving built frontend SPA", "dir", absStaticDir)
+
+				router.NoRoute(func(c *gin.Context) {
+					reqPath := c.Request.URL.Path
+					if strings.HasPrefix(reqPath, "/api/") {
+						c.JSON(http.StatusNotFound, gin.H{"error": "Endpoint not found"})
+						return
+					}
+
+					// Try to serve an existing static file safely within absStaticDir
+					cleaned := filepath.Clean(strings.TrimPrefix(reqPath, "/"))
+					if cleaned != "." && cleaned != "" && !strings.HasPrefix(cleaned, "..") {
+						fullPath := filepath.Join(absStaticDir, cleaned)
+						if strings.HasPrefix(fullPath, absStaticDir+string(os.PathSeparator)) {
+							if fi, err := os.Stat(fullPath); err == nil && !fi.IsDir() {
+								switch {
+								case strings.HasPrefix(reqPath, "/assets/"):
+									c.Header("Cache-Control", "public, max-age=31536000, immutable")
+								case reqPath == "/sw.js":
+									c.Header("Cache-Control", "no-cache")
+									c.Header("Content-Type", "application/javascript; charset=utf-8")
+								case reqPath == "/manifest.webmanifest":
+									c.Header("Cache-Control", "no-cache")
+									c.Header("Content-Type", "application/manifest+json; charset=utf-8")
+								}
+								c.File(fullPath)
+								return
+							}
+						}
+					}
+
+					// Fallback to SPA index.html for client-side routes
+					c.Header("Cache-Control", "no-cache")
+					c.File(indexPath)
+				})
+			}
+		}
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
