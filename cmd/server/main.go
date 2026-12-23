@@ -1,7 +1,13 @@
 package main
 
 import (
-	"log"
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -10,17 +16,50 @@ import (
 	"github.com/yordanos-habtamu/quizapp/internal/auth"
 	"github.com/yordanos-habtamu/quizapp/internal/clubs"
 	"github.com/yordanos-habtamu/quizapp/internal/config"
+	"github.com/yordanos-habtamu/quizapp/internal/db"
 	"github.com/yordanos-habtamu/quizapp/internal/game"
+	"github.com/yordanos-habtamu/quizapp/internal/llm"
 	"github.com/yordanos-habtamu/quizapp/internal/quiz"
 	"github.com/yordanos-habtamu/quizapp/internal/users"
 )
 
+func initLogger() {
+	var handler slog.Handler
+	if os.Getenv("APP_ENV") == "production" {
+		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})
+		gin.SetMode(gin.ReleaseMode)
+	} else {
+		handler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})
+	}
+	slog.SetDefault(slog.New(handler))
+}
+
 func main() {
-	// Load configuration
+	initLogger()
+
+	rootCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	cfg := config.LoadConfig()
 	defer cfg.DB.Close()
+	defer cfg.RedisClient.Close()
 
-	// Initialize services
+	// Run versioned SQL migrations automatically on startup unless disabled
+	if os.Getenv("AUTO_MIGRATE") != "false" {
+		migrationsDir := os.Getenv("MIGRATIONS_DIR")
+		if migrationsDir == "" {
+			migrationsDir = "migrations"
+		}
+		if err := db.RunMigrations(cfg.DB, migrationsDir); err != nil {
+			slog.Warn("Auto-migration did not complete cleanly", "error", err)
+		}
+	}
+
+	hub := game.NewHub()
+	go hub.Run()
+	hub.EnableRedisPubSub(rootCtx, cfg.RedisClient)
+
+	// Core services
 	authService := &auth.AuthService{
 		DB:        cfg.DB,
 		JWTSecret: cfg.JWTSecret,
@@ -33,16 +72,28 @@ func main() {
 		DB:    cfg.DB,
 		Redis: cfg.RedisClient,
 	}
-	gamificationService := &game.GamificationService{DB: cfg.DB}
+	gamificationService := &game.GamificationService{
+		DB:  cfg.DB,
+		Hub: hub,
+		OnXPReward: func(userID int, xp int) {
+			if err := userService.AddXP(userID, xp); err == nil {
+				if updated, err := userService.GetUserByID(userID); err == nil {
+					_ = leaderboardService.UpdateLeaderboard(userID, updated.TotalXP)
+				}
+			}
+		},
+	}
+	llmService := &llm.LLMService{
+		DB:            cfg.DB,
+		EncryptionKey: cfg.EncryptionKey,
+		ServerKeys:    cfg.ServerLLMKeys,
+	}
 
-	// Seed achievements (one-time setup)
-	gamificationService.SeedAchievements()
+	if err := gamificationService.SeedAchievements(); err != nil {
+		slog.Warn("Failed to seed achievements", "error", err)
+	}
 
-	// Initialize WebSocket Hub
-	hub := game.NewHub()
-	go hub.Run()
-
-	// Initialize game room service first
+	// Real-time game services
 	gameRoomService := &game.GameRoomService{
 		DB:                  cfg.DB,
 		Redis:               cfg.RedisClient,
@@ -53,35 +104,74 @@ func main() {
 		LeaderboardService:  leaderboardService,
 	}
 
-	// Initialize matchmaking service (needs gameRoomService reference)
 	matchmakingService := &game.MatchmakingService{
 		Redis:           cfg.RedisClient,
 		Hub:             hub,
 		GameRoomService: gameRoomService,
+		UserService:     userService,
 	}
 
-	// Set matchmaking service in hub for disconnect cleanup
-	hub.MatchmakingService = matchmakingService
+	challengeService := &game.ChallengeService{
+		Hub:             hub,
+		GameRoomService: gameRoomService,
+		QuizService:     quizService,
+		UserService:     userService,
+	}
 
-	// Start matchmaking worker
+	lobbyService := &game.LobbyService{
+		Hub:             hub,
+		GameRoomService: gameRoomService,
+		QuizService:     quizService,
+		UserService:     userService,
+	}
+
+	hub.MatchmakingService = matchmakingService
+	hub.OnDisconnect = func(userID int, roomID string) {
+		lobbyService.HandleUserDisconnect(userID)
+		if roomID != "" {
+			gameRoomService.HandleSocketDisconnect(roomID, userID)
+		}
+	}
+
 	matchmakingService.StartMatchmakingWorker()
 
-	// Initialize handlers
-	authHandler := api.NewAuthHandler(authService)
-	userHandler := api.NewUserHandler(userService)
-	friendsHandler := api.NewFriendsHandler(friendsService)
-	quizHandler := api.NewQuizHandler(quizService)
-	clubsHandler := api.NewClubsHandler(clubsService)
+	// HTTP & WebSocket handlers
+	rateLimiter := api.NewRateLimiter(cfg.RedisClient)
+	authHandler := api.NewAuthHandler(authService, gamificationService)
+	userHandler := api.NewUserHandler(userService, gamificationService)
+	friendsHandler := api.NewFriendsHandler(friendsService, gamificationService, hub)
+	quizHandler := api.NewQuizHandler(quizService, gamificationService)
+	clubsHandler := api.NewClubsHandler(clubsService, quizService, gamificationService, llmService)
 	leaderboardHandler := api.NewLeaderboardHandler(leaderboardService)
 	gamificationHandler := api.NewGamificationHandler(gamificationService)
-	wsHandler := api.NewWebSocketHandler(hub, matchmakingService, gameRoomService, authService)
+	llmHandler := api.NewLLMHandler(llmService)
+	matchHandler := api.NewMatchHandler(gameRoomService)
+	adminHandler := api.NewAdminHandler(
+		cfg.DB,
+		cfg.RedisClient,
+		hub,
+		gameRoomService,
+		lobbyService,
+		matchmakingService,
+		leaderboardService,
+		llmService,
+	)
+	wsHandler := api.NewWebSocketHandler(
+		hub,
+		matchmakingService,
+		gameRoomService,
+		challengeService,
+		lobbyService,
+		authService,
+		userService,
+		cfg.CORSOrigins,
+	)
 
-	// Setup Gin router
 	router := gin.Default()
-
-	// CORS middleware - proper configuration
 	router.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173", "http://localhost:3000"},
+		AllowOriginFunc: func(origin string) bool {
+			return api.IsOriginAllowed(origin, cfg.CORSOrigins)
+		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "Accept"},
 		ExposeHeaders:    []string{"Content-Length"},
@@ -89,81 +179,154 @@ func main() {
 		MaxAge:           12 * time.Hour,
 	}))
 
-	// API routes
 	apiV1 := router.Group("/api/v1")
 	{
-		// Auth routes (public)
 		authGroup := apiV1.Group("/auth")
+		authGroup.Use(rateLimiter.Middleware("auth", 20, time.Minute))
 		{
 			authGroup.POST("/register", authHandler.Register)
 			authGroup.POST("/login", authHandler.Login)
 		}
 
-		// WebSocket route (public - handles its own auth via query param)
 		apiV1.GET("/ws", wsHandler.HandleWebSocket)
 
 		protected := apiV1.Group("/")
 		protected.Use(api.AuthMiddleware(authService))
 		{
-			// User routes
-			protected.GET("/users/:id", userHandler.GetUserProfile)
+			// Users
+			protected.GET("/users/me", userHandler.GetCurrentUser)
 			protected.PUT("/users/profile", userHandler.UpdateProfile)
+			protected.PUT("/users/password", userHandler.ChangePassword)
 			protected.GET("/users/stats", userHandler.GetUserStats)
+			protected.GET("/users/matches", matchHandler.GetMatchHistory)
+			protected.GET("/users/analytics", matchHandler.GetUserAnalytics)
+			protected.GET("/users/:id/stats", userHandler.GetPublicUserStats)
+			protected.GET("/users/:id/achievements", userHandler.GetPublicUserAchievements)
+			protected.GET("/users/:id", userHandler.GetUserProfile)
 
-			// Friends routes
+			// Friends
 			protected.POST("/friends/request", friendsHandler.SendFriendRequest)
 			protected.POST("/friends/accept/:id", friendsHandler.AcceptFriendRequest)
 			protected.GET("/friends", friendsHandler.GetFriendsList)
 			protected.GET("/friends/pending", friendsHandler.GetPendingRequests)
+			protected.GET("/friends/blocked", friendsHandler.GetBlockedUsers)
+			protected.POST("/friends/block/:userId", friendsHandler.BlockUser)
+			protected.DELETE("/friends/block/:userId", friendsHandler.UnblockUser)
 			protected.DELETE("/friends/:id", friendsHandler.RemoveFriend)
 
-			// Quiz routes
+			// Quizzes
 			protected.POST("/quizzes", quizHandler.CreateQuiz)
-			protected.GET("/quizzes/:id", quizHandler.GetQuiz)
 			protected.GET("/quizzes", quizHandler.ListQuizzes)
+			protected.GET("/quizzes/categories", quizHandler.GetCategories)
 			protected.GET("/quizzes/mine", quizHandler.GetUserQuizzes)
+			protected.GET("/quizzes/:id/manage", quizHandler.GetQuizForManage)
+			protected.PUT("/quizzes/:id", quizHandler.UpdateQuiz)
+			protected.GET("/quizzes/:id", quizHandler.GetQuiz)
 			protected.DELETE("/quizzes/:id", quizHandler.DeleteQuiz)
 
-			// Clubs routes
+			// Matches
+			protected.GET("/matches/active", matchHandler.GetActiveMatch)
+			protected.GET("/matches/:id", matchHandler.GetMatchDetail)
+
+			// LLM Quiz Generation & BYOK Keys (rate-limited generation)
+			protected.GET("/llm/keys", llmHandler.ListKeys)
+			protected.POST("/llm/keys", llmHandler.SaveKey)
+			protected.DELETE("/llm/keys/:provider", llmHandler.DeleteKey)
+			protected.POST("/llm/generate", rateLimiter.Middleware("llm", 10, time.Minute), llmHandler.GenerateQuiz)
+
+			// Clubs
 			protected.POST("/clubs", clubsHandler.CreateClub)
+			protected.GET("/clubs", clubsHandler.ListClubs)
+			protected.GET("/clubs/mine", clubsHandler.GetUserClubs)
+			protected.POST("/clubs/join-code", clubsHandler.JoinClubByCode)
 			protected.GET("/clubs/:id", clubsHandler.GetClub)
+			protected.PUT("/clubs/:id", clubsHandler.UpdateClub)
+			protected.DELETE("/clubs/:id", clubsHandler.DeleteClub)
 			protected.POST("/clubs/:id/join", clubsHandler.JoinClub)
 			protected.DELETE("/clubs/:id/leave", clubsHandler.LeaveClub)
 			protected.GET("/clubs/:id/members", clubsHandler.GetClubMembers)
-			protected.GET("/clubs/mine", clubsHandler.GetUserClubs)
+			protected.PUT("/clubs/:id/members/:userId/role", clubsHandler.UpdateMemberRole)
+			protected.DELETE("/clubs/:id/members/:userId", clubsHandler.RemoveMember)
+			protected.GET("/clubs/:id/quizzes", clubsHandler.GetClubQuizzes)
+			protected.POST("/clubs/:id/quizzes/generate", rateLimiter.Middleware("llm", 10, time.Minute), clubsHandler.GenerateClubQuiz)
 
-			// Leaderboard routes
+			// Leaderboards & Seasons
+			protected.GET("/seasons", leaderboardHandler.GetSeasons)
 			protected.GET("/leaderboard/global", leaderboardHandler.GetGlobalLeaderboard)
+			protected.GET("/leaderboard/seasonal", leaderboardHandler.GetSeasonalLeaderboard)
 			protected.GET("/leaderboard/club/:id", leaderboardHandler.GetClubLeaderboard)
 			protected.GET("/leaderboard/friends", leaderboardHandler.GetFriendsLeaderboard)
 
-			// Gamification routes
+			// Gamification
 			protected.GET("/achievements", gamificationHandler.GetUserAchievements)
 			protected.GET("/streaks", gamificationHandler.GetUserStreak)
+
+			// Platform Admin Dashboard
+			adminGroup := protected.Group("/admin")
+			adminGroup.Use(api.AdminMiddleware(userService))
+			{
+				adminGroup.GET("/overview", adminHandler.GetOverview)
+				adminGroup.GET("/users", adminHandler.ListUsers)
+				adminGroup.PUT("/users/:id/admin", adminHandler.SetUserAdmin)
+				adminGroup.GET("/quizzes", adminHandler.ListQuizzes)
+				adminGroup.DELETE("/quizzes/:id", adminHandler.DeleteQuiz)
+				adminGroup.GET("/clubs", adminHandler.ListClubs)
+			}
 		}
 	}
 
-	// Health check
 	router.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok"})
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+
+		dbStatus := "ok"
+		if err := cfg.DB.PingContext(ctx); err != nil {
+			dbStatus = "error"
+		}
+
+		redisStatus := "ok"
+		if err := cfg.RedisClient.Ping(ctx).Err(); err != nil {
+			redisStatus = "error"
+		}
+
+		statusCode := http.StatusOK
+		overall := "ok"
+		if dbStatus != "ok" || redisStatus != "ok" {
+			statusCode = http.StatusServiceUnavailable
+			overall = "degraded"
+		}
+
+		c.JSON(statusCode, gin.H{
+			"status":   overall,
+			"postgres": dbStatus,
+			"redis":    redisStatus,
+		})
 	})
 
-	// Start server
-	log.Printf("Server starting on port %s", cfg.Port)
-	log.Println("✅ All Phase 1 services initialized:")
-	log.Println("  - User & Profile Management")
-	log.Println("  - Friends System")
-	log.Println("  - Quiz CRUD")
-	log.Println("  - Clubs/Groups")
-	log.Println("  - Leaderboards (with Redis)")
-	log.Println("  - Gamification (XP, Achievements, Streaks)")
-	log.Println("✅ Phase 2 services initialized:")
-	log.Println("  - WebSocket Hub (real-time communication)")
-	log.Println("  - Matchmaking System (skill-based matching)")
-	log.Println("  - Game Rooms (live match management)")
-	log.Println("  - Server-Authoritative Timers")
-
-	if err := router.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
 	}
+
+	go func() {
+		slog.Info("QuizMaster server listening", "port", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("Server fatal error", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	// Wait for SIGINT or SIGTERM
+	<-rootCtx.Done()
+	slog.Info("Shutdown signal received; draining connections...")
+
+	hub.Shutdown()
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("Forced server shutdown", "error", err)
+	}
+	slog.Info("Server stopped cleanly")
 }

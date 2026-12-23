@@ -82,6 +82,37 @@ func (h *LeaderboardHandler) GetFriendsLeaderboard(c *gin.Context) {
 	c.JSON(http.StatusOK, leaderboard)
 }
 
+// GetSeasons returns all defined competitive seasons
+func (h *LeaderboardHandler) GetSeasons(c *gin.Context) {
+	seasons, err := h.leaderboardService.GetSeasons()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get seasons"})
+		return
+	}
+	c.JSON(http.StatusOK, seasons)
+}
+
+// GetSeasonalLeaderboard retrieves the seasonal leaderboard
+func (h *LeaderboardHandler) GetSeasonalLeaderboard(c *gin.Context) {
+	season := c.DefaultQuery("season", "")
+	limitStr := c.DefaultQuery("limit", "50")
+	limit, err := strconv.Atoi(limitStr)
+	if err != nil || limit <= 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	leaderboard, err := h.leaderboardService.GetSeasonalLeaderboard(season, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get seasonal leaderboard"})
+		return
+	}
+
+	c.JSON(http.StatusOK, leaderboard)
+}
+
 type GamificationHandler struct {
 	gamificationService *game.GamificationService
 }

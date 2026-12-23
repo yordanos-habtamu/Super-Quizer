@@ -1,26 +1,37 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yordanos-habtamu/quizapp/internal/game"
 	"github.com/yordanos-habtamu/quizapp/internal/users"
 )
 
 type FriendsHandler struct {
-	friendsService *users.FriendsService
+	friendsService      *users.FriendsService
+	gamificationService *game.GamificationService
+	hub                 *game.Hub
 }
 
-func NewFriendsHandler(friendsService *users.FriendsService) *FriendsHandler {
-	return &FriendsHandler{friendsService: friendsService}
+func NewFriendsHandler(
+	friendsService *users.FriendsService,
+	gamificationService *game.GamificationService,
+	hub *game.Hub,
+) *FriendsHandler {
+	return &FriendsHandler{
+		friendsService:      friendsService,
+		gamificationService: gamificationService,
+		hub:                 hub,
+	}
 }
 
 type FriendRequestBody struct {
 	Username string `json:"username" binding:"required"`
 }
 
-// SendFriendRequest sends a friend request
 func (h *FriendsHandler) SendFriendRequest(c *gin.Context) {
 	userID, _ := c.Get("userID")
 
@@ -30,17 +41,12 @@ func (h *FriendsHandler) SendFriendRequest(c *gin.Context) {
 		return
 	}
 
-	// Look up friend by username
-	var friendID int
-	query := `SELECT id FROM users WHERE username = $1`
-	err := h.friendsService.DB.QueryRow(query, req.Username).Scan(&friendID)
+	err := h.friendsService.SendFriendRequestByUsername(userID.(int), req.Username)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return
-	}
-
-	err = h.friendsService.SendFriendRequest(userID.(int), friendID)
-	if err != nil {
+		if errors.Is(err, users.ErrUserNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -48,26 +54,30 @@ func (h *FriendsHandler) SendFriendRequest(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"message": "Friend request sent"})
 }
 
-// AcceptFriendRequest accepts a friend request
 func (h *FriendsHandler) AcceptFriendRequest(c *gin.Context) {
 	userID, _ := c.Get("userID")
-	requestIDStr := c.Param("id")
-	requestID, err := strconv.Atoi(requestIDStr)
+	requestID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request ID"})
 		return
 	}
 
-	err = h.friendsService.AcceptFriendRequest(requestID, userID.(int))
+	requesterID, err := h.friendsService.AcceptFriendRequest(requestID, userID.(int))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
+	if h.gamificationService != nil {
+		go func(u1, u2 int) {
+			_, _ = h.gamificationService.CheckAndUnlockAchievements(u1, 0, false)
+			_, _ = h.gamificationService.CheckAndUnlockAchievements(u2, 0, false)
+		}(userID.(int), requesterID)
+	}
+
 	c.JSON(http.StatusOK, gin.H{"message": "Friend request accepted"})
 }
 
-// GetFriendsList gets the user's friends list
 func (h *FriendsHandler) GetFriendsList(c *gin.Context) {
 	userID, _ := c.Get("userID")
 
@@ -77,10 +87,15 @@ func (h *FriendsHandler) GetFriendsList(c *gin.Context) {
 		return
 	}
 
+	if h.hub != nil {
+		for i := range friends {
+			friends[i].Presence = h.hub.GetUserPresence(friends[i].FriendID)
+		}
+	}
+
 	c.JSON(http.StatusOK, friends)
 }
 
-// GetPendingRequests gets pending friend requests
 func (h *FriendsHandler) GetPendingRequests(c *gin.Context) {
 	userID, _ := c.Get("userID")
 
@@ -93,21 +108,62 @@ func (h *FriendsHandler) GetPendingRequests(c *gin.Context) {
 	c.JSON(http.StatusOK, requests)
 }
 
-// RemoveFriend removes a friend
 func (h *FriendsHandler) RemoveFriend(c *gin.Context) {
 	userID, _ := c.Get("userID")
-	friendshipIDStr := c.Param("id")
-	friendshipID, err := strconv.Atoi(friendshipIDStr)
+	friendshipID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid friendship ID"})
 		return
 	}
 
-	err = h.friendsService.RemoveFriend(userID.(int), friendshipID)
-	if err != nil {
+	if err := h.friendsService.RemoveFriend(userID.(int), friendshipID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Friend removed"})
+}
+
+func (h *FriendsHandler) BlockUser(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	targetID, err := strconv.Atoi(c.Param("userId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	if err := h.friendsService.BlockUser(userID.(int), targetID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "User blocked"})
+}
+
+func (h *FriendsHandler) UnblockUser(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	targetID, err := strconv.Atoi(c.Param("userId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	if err := h.friendsService.UnblockUser(userID.(int), targetID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "User unblocked"})
+}
+
+func (h *FriendsHandler) GetBlockedUsers(c *gin.Context) {
+	userID, _ := c.Get("userID")
+
+	blocked, err := h.friendsService.GetBlockedUsers(userID.(int))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get blocked users"})
+		return
+	}
+
+	c.JSON(http.StatusOK, blocked)
 }

@@ -1,24 +1,31 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/yordanos-habtamu/quizapp/internal/auth"
+	"github.com/yordanos-habtamu/quizapp/internal/game"
+	"github.com/yordanos-habtamu/quizapp/internal/users"
 )
 
 type AuthHandler struct {
-	authService *auth.AuthService
+	authService         *auth.AuthService
+	gamificationService *game.GamificationService
 }
 
-func NewAuthHandler(authService *auth.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+func NewAuthHandler(authService *auth.AuthService, gamificationService *game.GamificationService) *AuthHandler {
+	return &AuthHandler{
+		authService:         authService,
+		gamificationService: gamificationService,
+	}
 }
 
 type RegisterRequest struct {
-	Username string `json:"username" binding:"required"`
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
+	Username string `json:"username" binding:"required,min=3,max=50"`
+	Email    string `json:"email" binding:"required,email,max=100"`
+	Password string `json:"password" binding:"required,min=6,max=128"`
 }
 
 type LoginRequest struct {
@@ -41,11 +48,18 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	user, err := h.authService.Register(req.Username, req.Email, req.Password)
 	if err != nil {
+		if errors.Is(err, auth.ErrUserExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Username or email is already taken"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
 		return
 	}
 
-	// Generate token for auto-login
+	if h.gamificationService != nil {
+		_ = h.gamificationService.UpdateDailyLoginStreak(user.ID)
+	}
+
 	token, err := h.authService.GenerateToken(user.ID, user.Username)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
@@ -72,6 +86,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	if h.gamificationService != nil {
+		_ = h.gamificationService.UpdateDailyLoginStreak(user.ID)
+	}
+
 	c.JSON(http.StatusOK, AuthResponse{
 		Token: token,
 		User:  user,
@@ -88,7 +106,6 @@ func AuthMiddleware(authService *auth.AuthService) gin.HandlerFunc {
 			return
 		}
 
-		// Extract token from "Bearer <token>"
 		tokenString := authHeader
 		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
 			tokenString = authHeader[7:]
@@ -101,9 +118,27 @@ func AuthMiddleware(authService *auth.AuthService) gin.HandlerFunc {
 			return
 		}
 
-		// Set user info in context
 		c.Set("userID", claims.UserID)
 		c.Set("username", claims.Username)
+		c.Next()
+	}
+}
+
+// AdminMiddleware restricts routes to users with platform admin privileges.
+func AdminMiddleware(userService *users.UserService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userIDVal, exists := c.Get("userID")
+		if !exists {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			c.Abort()
+			return
+		}
+		isAdmin, err := userService.IsUserAdmin(userIDVal.(int))
+		if err != nil || !isAdmin {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Admin access required"})
+			c.Abort()
+			return
+		}
 		c.Next()
 	}
 }
