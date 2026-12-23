@@ -1,64 +1,68 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 flex items-center justify-center p-4">
-    <div class="max-w-md w-full">
-      <!-- Logo/Title -->
-      <div class="text-center mb-8">
-        <h1 class="text-5xl font-bold text-white mb-2">QuizMaster</h1>
-        <p class="text-gray-300">Real-time multiplayer trivia</p>
+  <div class="min-h-[100dvh] bg-canvas flex items-center justify-center px-4 py-6 pb-safe pt-safe">
+    <div class="max-w-md w-full space-y-4 sm:space-y-5">
+      <!-- Grape Hero Brand Banner -->
+      <div class="bg-grape rounded-3xl p-5 sm:p-7 text-center shadow-[0_6px_0_#261162]">
+        <div class="flex justify-center mb-2.5 sm:mb-3">
+          <HubbubLogo size="md" theme="dark" class="sm:hidden" />
+          <HubbubLogo size="lg" theme="dark" class="hidden sm:inline-flex" />
+        </div>
+        <p class="text-white/90 font-semibold text-sm sm:text-base">
+          Trivia night, wherever your people are.
+        </p>
       </div>
 
       <!-- Login Card -->
-      <div class="bg-white/10 backdrop-blur-lg rounded-2xl shadow-2xl p-8 border border-white/20">
-        <h2 class="text-3xl font-bold text-white mb-6">Welcome Back</h2>
-        
-        <!-- Error Message -->
-        <div v-if="errorMessage" class="bg-red-500/20 border border-red-500 text-red-200 px-4 py-3 rounded-lg mb-4">
+      <div class="hb-card p-5 sm:p-8">
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-ink mb-1">Welcome back</h1>
+        <p class="text-ink-muted text-sm mb-5 sm:mb-6">Grab a seat and jump back into the game.</p>
+
+        <div
+          v-if="errorMessage"
+          class="bg-buzzer text-ink font-bold text-sm px-4 py-3 rounded-2xl mb-4 shadow-[0_3px_0_#C92B63]"
+        >
           {{ errorMessage }}
         </div>
 
-        <form @submit.prevent="handleLogin">
-          <!-- Email -->
-          <div class="mb-4">
-            <label class="block text-gray-200 text-sm font-semibold mb-2">Email</label>
-            <input 
+        <form @submit.prevent="handleLogin" class="space-y-4">
+          <div>
+            <label class="block text-ink text-sm font-bold mb-1.5">Email</label>
+            <input
               v-model="email"
-              type="email" 
+              type="email"
+              autocomplete="email"
               required
-              class="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
-              placeholder="your@email.com"
+              class="hb-input"
+              placeholder="selam@hubbub.app"
             />
           </div>
 
-          <!-- Password -->
-          <div class="mb-6">
-            <label class="block text-gray-200 text-sm font-semibold mb-2">Password</label>
-            <input 
+          <div>
+            <label class="block text-ink text-sm font-bold mb-1.5">Password</label>
+            <input
               v-model="password"
-              type="password" 
+              type="password"
+              autocomplete="current-password"
               required
-              class="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
+              class="hb-input"
               placeholder="••••••••"
             />
           </div>
 
-          <!-- Login Button -->
-          <button 
+          <button
             type="submit"
             :disabled="isLoading"
-            class="w-full bg-gradient-to-r from-purple-600 to-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:from-purple-700 hover:to-blue-700 transition duration-300 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="w-full hb-btn-buzzer text-base sm:text-lg mt-2"
           >
-            {{ isLoading ? 'Logging in...' : 'Login' }}
+            {{ isLoading ? 'Logging in...' : 'Log in' }}
           </button>
         </form>
 
-        <!-- Register Link -->
-        <div class="mt-6 text-center">
-          <p class="text-gray-300">
-            Don't have an account? 
-            <router-link to="/register" class="text-purple-400 hover:text-purple-300 font-semibold">
-              Sign up
-            </router-link>
-          </p>
+        <div class="mt-5 sm:mt-6 text-center text-sm text-ink-muted">
+          New to hubbub?
+          <router-link to="/register" class="text-grape hover:underline font-extrabold">
+            Create an account
+          </router-link>
         </div>
       </div>
     </div>
@@ -69,6 +73,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../store/auth'
+import HubbubLogo from '../components/HubbubLogo.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -83,13 +88,13 @@ const handleLogin = async () => {
   isLoading.value = true
 
   const result = await authStore.login(email.value, password.value)
-  
+
   if (result.success) {
     router.push('/dashboard')
   } else {
     errorMessage.value = result.error
   }
-  
+
   isLoading.value = false
 }
 </script>

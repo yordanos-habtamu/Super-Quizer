@@ -1,77 +1,83 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 flex items-center justify-center p-4">
-    <div class="max-w-md w-full">
-      <!-- Logo/Title -->
-      <div class="text-center mb-8">
-        <h1 class="text-5xl font-bold text-white mb-2">QuizMaster</h1>
-        <p class="text-gray-300">Join the ultimate trivia challenge</p>
+  <div class="min-h-[100dvh] bg-canvas flex items-center justify-center px-4 py-6 pb-safe pt-safe">
+    <div class="max-w-md w-full space-y-4 sm:space-y-5">
+      <!-- Grape Hero Brand Banner -->
+      <div class="bg-grape rounded-3xl p-5 sm:p-7 text-center shadow-[0_6px_0_#261162]">
+        <div class="flex justify-center mb-2.5 sm:mb-3">
+          <HubbubLogo size="md" theme="dark" class="sm:hidden" />
+          <HubbubLogo size="lg" theme="dark" class="hidden sm:inline-flex" />
+        </div>
+        <p class="text-white/90 font-semibold text-sm sm:text-base">
+          Trivia night, wherever your people are.
+        </p>
       </div>
 
       <!-- Register Card -->
-      <div class="bg-white/10 backdrop-blur-lg rounded-2xl shadow-2xl p-8 border border-white/20">
-        <h2 class="text-3xl font-bold text-white mb-6">Create Account</h2>
-        
-        <!-- Error Message -->
-        <div v-if="errorMessage" class="bg-red-500/20 border border-red-500 text-red-200 px-4 py-3 rounded-lg mb-4">
+      <div class="hb-card p-5 sm:p-8">
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-ink mb-1">Join the buzz</h1>
+        <p class="text-ink-muted text-sm mb-5 sm:mb-6">Pick a nickname and start your trivia streak.</p>
+
+        <div
+          v-if="errorMessage"
+          class="bg-buzzer text-ink font-bold text-sm px-4 py-3 rounded-2xl mb-4 shadow-[0_3px_0_#C92B63]"
+        >
           {{ errorMessage }}
         </div>
 
-        <form @submit.prevent="handleRegister">
-          <!-- Username -->
-          <div class="mb-4">
-            <label class="block text-gray-200 text-sm font-semibold mb-2">Username</label>
-            <input 
+        <form @submit.prevent="handleRegister" class="space-y-4">
+          <div>
+            <label class="block text-ink text-sm font-bold mb-1.5">Your nickname</label>
+            <input
               v-model="username"
-              type="text" 
+              type="text"
+              autocomplete="username"
               required
-              class="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
-              placeholder="Choose a username"
+              minlength="3"
+              maxlength="50"
+              class="hb-input"
+              placeholder="Selam"
             />
           </div>
 
-          <!-- Email -->
-          <div class="mb-4">
-            <label class="block text-gray-200 text-sm font-semibold mb-2">Email</label>
-            <input 
+          <div>
+            <label class="block text-ink text-sm font-bold mb-1.5">Email</label>
+            <input
               v-model="email"
-              type="email" 
+              type="email"
+              autocomplete="email"
               required
-              class="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
-              placeholder="your@email.com"
+              class="hb-input"
+              placeholder="you@example.com"
             />
           </div>
 
-          <!-- Password -->
-          <div class="mb-6">
-            <label class="block text-gray-200 text-sm font-semibold mb-2">Password</label>
-            <input 
+          <div>
+            <label class="block text-ink text-sm font-bold mb-1.5">Password</label>
+            <input
               v-model="password"
-              type="password" 
+              type="password"
+              autocomplete="new-password"
               required
               minlength="6"
-              class="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
+              class="hb-input"
               placeholder="At least 6 characters"
             />
           </div>
 
-          <!-- Register Button -->
-          <button 
+          <button
             type="submit"
             :disabled="isLoading"
-            class="w-full bg-gradient-to-r from-purple-600 to-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:from-purple-700 hover:to-blue-700 transition duration-300 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="w-full hb-btn-buzzer text-base sm:text-lg mt-2"
           >
-            {{ isLoading ? 'Creating account...' : 'Sign Up' }}
+            {{ isLoading ? 'Setting up your seat...' : 'Sign up & play' }}
           </button>
         </form>
 
-        <!-- Login Link -->
-        <div class="mt-6 text-center">
-          <p class="text-gray-300">
-            Already have an account? 
-            <router-link to="/login" class="text-purple-400 hover:text-purple-300 font-semibold">
-              Login
-            </router-link>
-          </p>
+        <div class="mt-5 sm:mt-6 text-center text-sm text-ink-muted">
+          Already have an account?
+          <router-link to="/login" class="text-grape hover:underline font-extrabold">
+            Log in
+          </router-link>
         </div>
       </div>
     </div>
@@ -82,6 +88,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../store/auth'
+import HubbubLogo from '../components/HubbubLogo.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -97,13 +104,13 @@ const handleRegister = async () => {
   isLoading.value = true
 
   const result = await authStore.register(username.value, email.value, password.value)
-  
+
   if (result.success) {
     router.push('/dashboard')
   } else {
     errorMessage.value = result.error
   }
-  
+
   isLoading.value = false
 }
 </script>

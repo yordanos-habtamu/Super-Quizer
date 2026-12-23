@@ -1,3 +1,109 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans overflow-x-hidden;
+    touch-action: manipulation;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  /* Responsive page container tuned for phones + desktop */
+  .hb-page {
+    @apply px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 mx-auto space-y-5 sm:space-y-6;
+  }
+
+  /* Chunky white cards matching the hubbub component library */
+  .hb-card {
+    @apply bg-white rounded-2xl sm:rounded-3xl border border-lavender-border shadow-sm;
+  }
+
+  .hb-card-soft {
+    @apply bg-lavender-soft rounded-2xl border border-lavender-border;
+  }
+
+  /* Tactile pressable buttons with solid bottom edge & 44px+ mobile touch target */
+  .hb-btn {
+    @apply inline-flex items-center justify-center gap-2 font-bold rounded-2xl px-4 sm:px-5 py-3 min-h-[44px] transition-all duration-100 select-none cursor-pointer active:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:translate-y-0;
+  }
+
+  .hb-btn-buzzer {
+    @apply hb-btn bg-buzzer text-ink shadow-[0_4px_0_#C92B63] hover:brightness-105 active:shadow-[0_2px_0_#C92B63];
+  }
+
+  .hb-btn-lemon {
+    @apply hb-btn bg-lemon text-ink shadow-[0_4px_0_#C99E10] hover:brightness-105 active:shadow-[0_2px_0_#C99E10];
+  }
+
+  .hb-btn-grape {
+    @apply hb-btn bg-grape text-white shadow-[0_4px_0_#261162] hover:bg-grape-light active:shadow-[0_2px_0_#261162];
+  }
+
+  .hb-btn-mint {
+    @apply hb-btn bg-mint text-ink shadow-[0_4px_0_#199F75] hover:brightness-105 active:shadow-[0_2px_0_#199F75];
+  }
+
+  .hb-btn-sky {
+    @apply hb-btn bg-sky text-ink shadow-[0_4px_0_#1C8FC9] hover:brightness-105 active:shadow-[0_2px_0_#1C8FC9];
+  }
+
+  .hb-btn-outline {
+    @apply hb-btn bg-white text-ink border-2 border-ink shadow-[0_4px_0_#1E1240] hover:bg-lavender-soft active:shadow-[0_2px_0_#1E1240];
+  }
+
+  .hb-btn-muted {
+    @apply hb-btn bg-lavender text-ink-muted hover:bg-lavender-border active:translate-y-0;
+  }
+
+  /* Inputs: 16px (text-base) on mobile prevents iOS Safari focus zoom */
+  .hb-input {
+    @apply w-full px-4 py-3 min-h-[46px] bg-white border-2 border-grape/40 rounded-2xl text-base sm:text-sm text-ink font-medium placeholder-ink-subtle focus:outline-none focus:border-grape transition;
+  }
+
+  /* Pills & Tabs */
+  .hb-tab {
+    @apply px-4 sm:px-5 py-2.5 min-h-[42px] rounded-2xl font-bold text-sm transition cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5;
+  }
+
+  .hb-tab-active {
+    @apply hb-tab bg-grape text-white shadow-[0_3px_0_#261162];
+  }
+
+  .hb-tab-idle {
+    @apply hb-tab bg-white text-ink-muted border border-lavender-border hover:bg-lavender-soft hover:text-ink;
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

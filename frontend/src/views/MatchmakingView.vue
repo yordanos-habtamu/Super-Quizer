@@ -1,102 +1,117 @@
 <template>
-  <div class="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
+  <div class="min-h-[100dvh] bg-canvas flex items-center justify-center px-4 py-6 pb-safe pt-safe">
     <div class="max-w-md w-full">
-      <div class="neo-card p-8 bg-white text-center">
-        <!-- Finding Opponent Animation -->
-        <div class="mb-8">
-          <div class="relative w-32 h-32 mx-auto neo-border bg-neo-yellow animate-float">
-            <div class="absolute inset-0 flex items-center justify-center">
-              <svg class="w-16 h-16 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-              </svg>
-            </div>
+      <div class="hb-card p-6 sm:p-8 text-center">
+        <!-- Animated Buzzer Mascot -->
+        <div class="mb-5 flex justify-center">
+          <div class="relative">
+            <div class="absolute inset-0 rounded-2xl bg-buzzer/30 animate-ping"></div>
+            <HubbubLogo size="lg" icon-only class="relative z-10" />
           </div>
         </div>
 
-        <h2 class="text-4xl font-bold text-black mb-4">FINDING OPPONENT...</h2>
-        <p class="text-lg text-gray-700 mb-6 font-bold">SEARCHING FOR A PLAYER</p>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-ink mb-1.5">Grab a seat!</h1>
+        <p class="text-sm sm:text-base text-ink-muted font-medium mb-5">Waiting on a worthy challenger...</p>
+
+        <!-- Error Banner -->
+        <div v-if="gameStore.errorMessage" class="mb-4 p-3.5 rounded-2xl bg-buzzer text-ink font-bold text-sm">
+          {{ gameStore.errorMessage }}
+        </div>
 
         <!-- Quiz Info -->
-        <div v-if="selectedQuiz" class="neo-border p-4 mb-6 bg-neo-blue">
-          <h3 class="text-xl font-bold text-white mb-2">{{ selectedQuiz.title?.toUpperCase() }}</h3>
-          <div class="flex gap-2 justify-center">
-            <span class="px-3 py-1 bg-white neo-border text-black text-xs font-bold">
-              {{ selectedQuiz.category?.toUpperCase() }}
+        <div v-if="selectedQuiz" class="p-4 sm:p-5 mb-4 rounded-2xl bg-lavender-soft border border-lavender-border">
+          <h2 class="text-lg sm:text-xl font-extrabold text-ink mb-2">{{ selectedQuiz.title }}</h2>
+          <div class="flex flex-wrap gap-2 justify-center">
+            <span class="px-3 py-1 rounded-full bg-lemon text-ink text-xs font-extrabold">
+              {{ selectedQuiz.category }}
             </span>
-            <span class="px-3 py-1 bg-neo-yellow neo-border text-black text-xs font-bold">
-              {{ selectedQuiz.difficulty?.toUpperCase() }}
+            <span class="px-3 py-1 rounded-full bg-sky text-ink text-xs font-extrabold uppercase">
+              {{ selectedQuiz.difficulty }}
+            </span>
+            <span v-if="selectedQuiz.question_count" class="px-3 py-1 rounded-full bg-mint text-ink text-xs font-extrabold">
+              {{ selectedQuiz.question_count }} Qs
             </span>
           </div>
         </div>
 
-        <!-- Queue Stats -->
-        <div class="mb-6 p-4 neo-border bg-gray-100">
-          <p class="text-sm font-bold text-gray-600 mb-2">TIME IN QUEUE</p>
-          <p class="text-3xl font-bold text-black">{{ queueTime }}s</p>
+        <!-- Queue Timer -->
+        <div class="mb-5 p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-lavender-border">
+          <p class="text-xs font-extrabold tracking-wider text-ink-muted uppercase mb-0.5">Time in queue</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-grape">{{ queueTime }}s</p>
         </div>
 
-        <!-- Cancel Button -->
-        <button 
-          @click="cancelQueue"
-          class="w-full bg-neo-pink neo-button py-4 text-white text-lg"
-        >
-          ✖️ CANCEL
-        </button>
+        <!-- Bot Opponent Fallback -->
+        <div class="space-y-2.5">
+          <button
+            @click="playVsBot"
+            class="w-full text-sm sm:text-base"
+            :class="gameStore.botOfferAvailable || queueTime >= 15 ? 'hb-btn-lemon' : 'hb-btn-sky'"
+          >
+            <Bot class="w-4 h-4 sm:w-5 sm:h-5" :stroke-width="2.4" />
+            <span>{{ gameStore.botOfferAvailable || queueTime >= 15 ? 'No one yet — play QuizBot!' : 'Play vs QuizBot instead' }}</span>
+          </button>
+
+          <button @click="cancelQueue" class="w-full hb-btn-outline text-sm sm:text-base">
+            Leave queue
+          </button>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, onBeforeUnmount, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Bot } from 'lucide-vue-next'
 import { useGameStore } from '../store/game'
 import { useQuizStore } from '../store/quizzes'
-import { useAuthStore } from '../store/auth'
+import HubbubLogo from '../components/HubbubLogo.vue'
 
 const route = useRoute()
 const router = useRouter()
 const gameStore = useGameStore()
 const quizStore = useQuizStore()
-const authStore = useAuthStore()
 
-const quizId = parseInt(route.params.quizId)
+const quizId = parseInt(route.params.quizId, 10)
 const selectedQuiz = ref(null)
 const queueTime = ref(0)
 let queueTimer = null
 
 onMounted(async () => {
-  selectedQuiz.value = await quizStore.getQuiz(quizId)
+  try {
+    selectedQuiz.value = await quizStore.getQuiz(quizId)
+  } catch (error) {
+    console.error('Failed to load quiz details:', error)
+  }
+
   gameStore.initializeWebSocket()
-  
-  const userLevel = authStore.user?.level || 1
-  gameStore.joinQueue(quizId, userLevel)
-  
+  gameStore.joinQueue(quizId)
+
   queueTimer = setInterval(() => {
     queueTime.value++
   }, 1000)
 })
 
 watch(() => gameStore.gameStatus, (newStatus) => {
-  if (newStatus === 'matched') {
+  if (newStatus === 'matched' && gameStore.matchId) {
     router.push(`/game/${gameStore.matchId}`)
   }
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
   if (queueTimer) {
     clearInterval(queueTimer)
+    queueTimer = null
   }
   if (gameStore.gameStatus === 'queued') {
     gameStore.leaveQueue()
   }
 })
 
-onBeforeUnmount(() => {
-  if (gameStore.gameStatus === 'queued') {
-    gameStore.leaveQueue()
-  }
-})
+const playVsBot = () => {
+  gameStore.startBotMatch(quizId)
+}
 
 const cancelQueue = () => {
   gameStore.leaveQueue()

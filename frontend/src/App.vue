@@ -1,7 +1,10 @@
 <template>
+  <ToastContainer />
+  <ChallengeModal />
   <router-view />
 </template>
 
 <script setup>
-// The router-view component will render the appropriate view based on the current route
+import ToastContainer from './components/ToastContainer.vue'
+import ChallengeModal from './components/ChallengeModal.vue'
 </script>

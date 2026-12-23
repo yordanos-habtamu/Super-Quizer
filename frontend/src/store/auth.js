@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
-import axios from 'axios'
-
-const API_URL = 'http://localhost:7000/api/v1'
+import api from '../services/api'
+import ws from '../services/websocket'
 
 export const useAuthStore = defineStore('auth', {
     state: () => ({
@@ -13,10 +12,7 @@ export const useAuthStore = defineStore('auth', {
     actions: {
         async login(email, password) {
             try {
-                const response = await axios.post(`${API_URL}/auth/login`, {
-                    email,
-                    password
-                })
+                const response = await api.auth.login(email, password)
 
                 this.token = response.data.token
                 this.user = response.data.user
@@ -36,11 +32,7 @@ export const useAuthStore = defineStore('auth', {
 
         async register(username, email, password) {
             try {
-                const response = await axios.post(`${API_URL}/auth/register`, {
-                    username,
-                    email,
-                    password
-                })
+                const response = await api.auth.register(username, email, password)
 
                 this.token = response.data.token
                 this.user = response.data.user
@@ -59,6 +51,7 @@ export const useAuthStore = defineStore('auth', {
         },
 
         logout() {
+            ws.disconnect()
             this.user = null
             this.token = null
             this.isAuthenticated = false
@@ -70,17 +63,20 @@ export const useAuthStore = defineStore('auth', {
         loadUserFromStorage() {
             const userStr = localStorage.getItem('user')
             if (userStr) {
-                this.user = JSON.parse(userStr)
+                try {
+                    this.user = JSON.parse(userStr)
+                } catch {
+                    localStorage.removeItem('user')
+                }
             }
         },
 
         async refreshUser() {
+            if (!this.token) {
+                return { success: false }
+            }
             try {
-                const response = await axios.get(`${API_URL}/users/me`, {
-                    headers: {
-                        'Authorization': `Bearer ${this.token}`
-                    }
-                })
+                const response = await api.auth.getMe()
 
                 this.user = response.data
                 localStorage.setItem('user', JSON.stringify(response.data))
