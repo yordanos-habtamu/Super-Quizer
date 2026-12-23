@@ -29,7 +29,7 @@
         </div>
       </div>
 
-      <!-- Players Squircle Strip (matching hubbub Component Library) -->
+      <!-- Players Squircle Strip (matching quibble Component Library) -->
       <div class="hb-card p-5 sm:p-8">
         <div class="mb-5 sm:mb-6">
           <h2 class="text-lg sm:text-xl font-extrabold text-ink">

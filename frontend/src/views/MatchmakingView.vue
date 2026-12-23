@@ -2,11 +2,11 @@
   <div class="min-h-[100dvh] bg-canvas flex items-center justify-center px-4 py-6 pb-safe pt-safe">
     <div class="max-w-md w-full">
       <div class="hb-card p-6 sm:p-8 text-center">
-        <!-- Animated Buzzer Mascot -->
+        <!-- Animated Quibble Mascot -->
         <div class="mb-5 flex justify-center">
           <div class="relative">
             <div class="absolute inset-0 rounded-2xl bg-buzzer/30 animate-ping"></div>
-            <HubbubLogo size="lg" icon-only class="relative z-10" />
+            <QuibbleLogo size="lg" icon-only class="relative z-10" />
           </div>
         </div>
 
@@ -66,7 +66,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Bot } from 'lucide-vue-next'
 import { useGameStore } from '../store/game'
 import { useQuizStore } from '../store/quizzes'
-import HubbubLogo from '../components/HubbubLogo.vue'
+import QuibbleLogo from '../components/QuibbleLogo.vue'
 
 const route = useRoute()
 const router = useRouter()

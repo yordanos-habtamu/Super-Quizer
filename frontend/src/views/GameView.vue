@@ -4,8 +4,8 @@
       <!-- Top Bar -->
       <div class="flex items-center justify-between gap-2 pt-safe">
         <div class="flex items-center gap-2 min-w-0">
-          <HubbubLogo size="sm" theme="light" icon-only class="sm:hidden" />
-          <HubbubLogo size="sm" theme="light" class="hidden sm:inline-flex" />
+          <QuibbleLogo size="sm" theme="light" icon-only class="sm:hidden" />
+          <QuibbleLogo size="sm" theme="light" class="hidden sm:inline-flex" />
           <span class="px-2.5 py-1 rounded-full bg-lavender text-grape text-[11px] sm:text-xs font-extrabold uppercase truncate">
             {{ modeLabel }}
           </span>
@@ -262,7 +262,7 @@ import api from '../services/api'
 import sound from '../utils/sound'
 import { useGameStore } from '../store/game'
 import { useAuthStore } from '../store/auth'
-import HubbubLogo from '../components/HubbubLogo.vue'
+import QuibbleLogo from '../components/QuibbleLogo.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -290,7 +290,7 @@ const reactionLabelFor = (code) => {
   return found ? found.label : code
 }
 
-// Exact hubbub 4-answer color sequence from Sheet 2: A=Buzzer, B=Sky, C=Lemon, D=Mint
+// Exact quibble 4-answer color sequence: A=Buzzer, B=Sky, C=Lemon, D=Mint
 const OPTION_STYLES = [
   'bg-buzzer text-ink shadow-[0_4px_0_#C92B63] hover:brightness-105 active:translate-y-[2px]',
   'bg-sky text-ink shadow-[0_4px_0_#1C8FC9] hover:brightness-105 active:translate-y-[2px]',

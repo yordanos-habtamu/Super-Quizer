@@ -21,7 +21,7 @@
           Hey {{ authStore.user?.username || 'Player' }}, ready for trivia night?
         </h1>
         <p class="text-white/80 mt-1 text-sm sm:text-base font-medium">
-          Trivia night, wherever your people are.
+          Friendly debates, settled fast.
         </p>
       </div>
 

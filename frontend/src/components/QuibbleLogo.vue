@@ -1,19 +1,15 @@
 <template>
   <div class="inline-flex items-center gap-2.5 select-none">
-    <!-- Buzzer Mascot App Icon -->
+    <!-- Quibble Tactile Speech-Bubble Spark Emblem -->
     <div
-      class="shrink-0 flex items-center justify-center rounded-2xl"
+      class="shrink-0 flex items-center justify-center rounded-2xl overflow-hidden"
       :class="[iconBoxClass, iconBgClass]"
     >
-      <svg viewBox="0 0 64 64" fill="none" class="w-full h-full">
-        <rect x="27" y="12" width="10" height="7" rx="3" fill="#FFD43B" />
-        <path d="M14 42C14 28 22 18 32 18C42 18 50 28 50 42H14Z" fill="#FF4F8B" />
-        <circle cx="26.2" cy="31.5" r="4.6" fill="#FFFFFF" />
-        <circle cx="37.8" cy="31.5" r="4.6" fill="#FFFFFF" />
-        <circle cx="27.5" cy="31.5" r="2.4" fill="#1E1240" />
-        <circle cx="39.1" cy="31.5" r="2.4" fill="#1E1240" />
-        <rect x="10" y="40.5" width="44" height="9.5" rx="4.75" fill="#FFD43B" />
-      </svg>
+      <img
+        src="/quibble-emblem.png"
+        alt="quibble emblem"
+        class="w-full h-full object-cover block"
+      />
     </div>
 
     <!-- Wordmark -->
@@ -22,7 +18,7 @@
       class="font-extrabold tracking-tight leading-none"
       :class="[wordmarkSizeClass, wordmarkColorClass]"
     >
-      hubbub
+      quibble
     </span>
   </div>
 </template>
@@ -38,15 +34,15 @@ const props = defineProps({
 
 const iconBoxClass = computed(() => {
   switch (props.size) {
-    case 'sm': return 'w-9 h-9 p-0.5'
-    case 'lg': return 'w-14 h-14 p-1'
-    default: return 'w-10 h-10 p-0.5'
+    case 'sm': return 'w-9 h-9'
+    case 'lg': return 'w-14 h-14'
+    default: return 'w-10 h-10'
   }
 })
 
 const iconBgClass = computed(() => {
   if (props.theme === 'dark') {
-    return 'bg-grape border-2 border-white/80'
+    return 'bg-grape border-2 border-white/85 shadow-[0_3px_0_#261162]'
   }
   return 'bg-grape shadow-[0_3px_0_#261162]'
 })

@@ -3,10 +3,10 @@
     <!-- Sticky Crisp White Header -->
     <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-2 border-lavender-border pt-safe">
       <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
-        <!-- hubbub Logo -->
+        <!-- quibble Logo -->
         <router-link to="/dashboard" class="shrink-0">
-          <HubbubLogo size="sm" theme="light" class="sm:hidden" />
-          <HubbubLogo size="md" theme="light" class="hidden sm:inline-flex" />
+          <QuibbleLogo size="sm" theme="light" class="sm:hidden" />
+          <QuibbleLogo size="md" theme="light" class="hidden sm:inline-flex" />
         </router-link>
 
         <!-- Desktop Navigation -->
@@ -108,7 +108,7 @@
         <div class="w-12 h-1.5 bg-lavender-border rounded-full mx-auto"></div>
 
         <div class="flex items-center justify-between">
-          <h2 class="text-lg font-extrabold text-ink">Explore hubbub</h2>
+          <h2 class="text-lg font-extrabold text-ink">Explore quibble</h2>
           <button
             type="button"
             @click="moreSheetOpen = false"
@@ -172,7 +172,7 @@ import { useGameStore } from '../store/game'
 import { useNotificationStore } from '../store/notifications'
 import ws from '../services/websocket'
 import UserAvatar from './UserAvatar.vue'
-import HubbubLogo from './HubbubLogo.vue'
+import QuibbleLogo from './QuibbleLogo.vue'
 
 const route = useRoute()
 const router = useRouter()
