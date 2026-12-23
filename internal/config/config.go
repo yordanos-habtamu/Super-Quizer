@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 type Config struct {
 	DB                  *sql.DB
+	MigrationDBURL      string
 	RedisClient         *redis.Client
 	JWTSecret           string
 	EncryptionKey       string
@@ -38,8 +40,14 @@ func LoadConfig() *Config {
 		log.Println("No .env file loaded; using environment variables and defaults")
 	}
 
-	// Database configuration (supports DATABASE_URL or individual DB_* vars including Unix socket hosts like /tmp)
-	connStr := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	// Database configuration (supports DATABASE_URL for Neon/cloud or individual DB_* vars locally)
+	rawDBURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	connStr := sanitizePostgresURL(rawDBURL)
+	migrationDBURL := sanitizePostgresURL(strings.TrimSpace(os.Getenv("DATABASE_URL_UNPOOLED")))
+	if migrationDBURL == "" && connStr != "" && strings.Contains(connStr, "-pooler.") {
+		// Neon migrations should run over the direct (non-pooled) endpoint
+		migrationDBURL = strings.Replace(connStr, "-pooler.", ".", 1)
+	}
 	if connStr == "" {
 		dbHost := getEnv("DB_HOST", "localhost")
 		dbPort := getEnv("DB_PORT", "5432")
@@ -62,9 +70,10 @@ func LoadConfig() *Config {
 		log.Fatalf("Failed to open database connection: %v", err)
 	}
 
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(10)
+	db.SetMaxOpenConns(20)
+	db.SetMaxIdleConns(5)
 	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxIdleTime(2 * time.Minute)
 
 	if err := db.Ping(); err != nil {
 		log.Printf("Warning: Database connection failed: %v", err)
@@ -152,6 +161,7 @@ func LoadConfig() *Config {
 
 	return &Config{
 		DB:                  db,
+		MigrationDBURL:      migrationDBURL,
 		RedisClient:         redisClient,
 		JWTSecret:           jwtSecret,
 		EncryptionKey:       encryptionKey,
@@ -175,4 +185,21 @@ func getEnv(key, defaultValue string) string {
 		return defaultValue
 	}
 	return value
+}
+
+// sanitizePostgresURL strips connection query parameters unsupported by github.com/lib/pq (e.g. channel_binding from Neon URIs).
+func sanitizePostgresURL(raw string) string {
+	if raw == "" || (!strings.HasPrefix(raw, "postgres://") && !strings.HasPrefix(raw, "postgresql://")) {
+		return raw
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	q := parsed.Query()
+	if q.Has("channel_binding") {
+		q.Del("channel_binding")
+		parsed.RawQuery = q.Encode()
+	}
+	return parsed.String()
 }

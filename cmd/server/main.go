@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -46,14 +47,30 @@ func main() {
 	defer cfg.DB.Close()
 	defer cfg.RedisClient.Close()
 
-	// Run versioned SQL migrations automatically on startup unless disabled
+	// Run versioned SQL migrations automatically on startup unless disabled.
+	// Uses a direct (unpooled) connection when available (Neon best practice).
 	if os.Getenv("AUTO_MIGRATE") != "false" {
 		migrationsDir := os.Getenv("MIGRATIONS_DIR")
 		if migrationsDir == "" {
 			migrationsDir = "migrations"
 		}
-		if err := db.RunMigrations(cfg.DB, migrationsDir); err != nil {
+		migrateDB := cfg.DB
+		var directDB *sql.DB
+		if cfg.MigrationDBURL != "" {
+			if opened, err := sql.Open("postgres", cfg.MigrationDBURL); err == nil {
+				if pingErr := opened.Ping(); pingErr == nil {
+					directDB = opened
+					migrateDB = directDB
+				} else {
+					opened.Close()
+				}
+			}
+		}
+		if err := db.RunMigrations(migrateDB, migrationsDir); err != nil {
 			slog.Warn("Auto-migration did not complete cleanly", "error", err)
+		}
+		if directDB != nil {
+			directDB.Close()
 		}
 	}
 
