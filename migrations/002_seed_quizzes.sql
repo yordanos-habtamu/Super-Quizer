@@ -8,7 +8,7 @@ VALUES (
   'Test your general knowledge with these fundamental questions',
   'General Knowledge',
   'easy',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "What is the capital of France?", "options": ["London", "Paris", "Berlin", "Madrid"], "correct": 1, "points": 10},
     {"id": 2, "text": "How many continents are there?", "options": ["5", "6", "7", "8"], "correct": 2, "points": 10},
@@ -26,7 +26,7 @@ VALUES (
   'Journey through important historical events',
   'History',
   'medium',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "Who was the first President of the United States?", "options": ["Thomas Jefferson", "George Washington", "John Adams", "Benjamin Franklin"], "correct": 1, "points": 10},
     {"id": 2, "text": "In which year did the Berlin Wall fall?", "options": ["1987", "1988", "1989", "1990"], "correct": 2, "points": 10},
@@ -44,7 +44,7 @@ VALUES (
   'Explore the world through geography',
   'Geography',
   'medium',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "What is the longest river in the world?", "options": ["Amazon", "Nile", "Yangtze", "Mississippi"], "correct": 1, "points": 10},
     {"id": 2, "text": "Which country has the most population?", "options": ["India", "USA", "China", "Indonesia"], "correct": 2, "points": 10},
@@ -62,7 +62,7 @@ VALUES (
   'Test your knowledge of basic science',
   'Science',
   'easy',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "What is the center of an atom called?", "options": ["Electron", "Proton", "Nucleus", "Neutron"], "correct": 2, "points": 10},
     {"id": 2, "text": "What gas do plants absorb from the atmosphere?", "options": ["Oxygen", "Nitrogen", "Carbon Dioxide", "Hydrogen"], "correct": 2, "points": 10},
@@ -80,7 +80,7 @@ VALUES (
   'Speed through these math problems',
   'Mathematics',
   'easy',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "What is 15 + 27?", "options": ["40", "41", "42", "43"], "correct": 2, "points": 10},
     {"id": 2, "text": "What is 12 × 8?", "options": ["84", "92", "96", "104"], "correct": 2, "points": 10},
@@ -98,7 +98,7 @@ VALUES (
   'How well do you know technology?',
   'Technology',
   'medium',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "Who founded Microsoft?", "options": ["Steve Jobs", "Bill Gates", "Mark Zuckerberg", "Elon Musk"], "correct": 1, "points": 10},
     {"id": 2, "text": "What does CPU stand for?", "options": ["Central Processing Unit", "Computer Personal Unit", "Central Processor Utility", "Core Processing Unit"], "correct": 0, "points": 10},
@@ -116,7 +116,7 @@ VALUES (
   'Test your sports knowledge',
   'Sports',
   'easy',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "How many players are on a soccer team?", "options": ["9", "10", "11", "12"], "correct": 2, "points": 10},
     {"id": 2, "text": "What sport is played at Wimbledon?", "options": ["Golf", "Tennis", "Cricket", "Rugby"], "correct": 1, "points": 10},
@@ -134,7 +134,7 @@ VALUES (
   'Test your movie knowledge',
   'Movies',
   'medium',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "Who directed Titanic?", "options": ["Steven Spielberg", "James Cameron", "Christopher Nolan", "Martin Scorsese"], "correct": 1, "points": 10},
     {"id": 2, "text": "What is the highest-grossing film of all time?", "options": ["Avatar", "Avengers: Endgame", "Titanic", "Star Wars"], "correct": 0, "points": 10},
@@ -152,7 +152,7 @@ VALUES (
   'How well do you know music?',
   'Music',
   'medium',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "Who is known as the King of Pop?", "options": ["Elvis Presley", "Michael Jackson", "Prince", "Freddie Mercury"], "correct": 1, "points": 10},
     {"id": 2, "text": "Which band sang Bohemian Rhapsody?", "options": ["The Beatles", "Led Zeppelin", "Queen", "Pink Floyd"], "correct": 2, "points": 10},
@@ -170,7 +170,7 @@ VALUES (
   'Test your knowledge of classic literature',
   'Literature',
   'hard',
-  1,
+  NULL,
   '[
     {"id": 1, "text": "Who wrote Romeo and Juliet?", "options": ["Charles Dickens", "William Shakespeare", "Jane Austen", "Mark Twain"], "correct": 1, "points": 10},
     {"id": 2, "text": "What is the first book in the Harry Potter series?", "options": ["Chamber of Secrets", "Prisoner of Azkaban", "Philosophers Stone", "Goblet of Fire"], "correct": 2, "points": 10},

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     avatar VARCHAR(255) DEFAULT '',
     xp INTEGER DEFAULT 0,
+    total_xp INTEGER NOT NULL DEFAULT 0,
     level INTEGER DEFAULT 1,
     rank VARCHAR(50) DEFAULT 'Beginner',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -79,7 +80,7 @@ CREATE TABLE IF NOT EXISTS match_players (
 -- Achievements table
 CREATE TABLE IF NOT EXISTS achievements (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
+    name VARCHAR(100) UNIQUE NOT NULL,
     description TEXT,
     icon VARCHAR(255),
     unlock_condition JSONB, -- JSON defining unlock requirements
