@@ -1138,7 +1138,19 @@ func (s *GameRoomService) EndMatch(matchID string) {
 
 	standings := buildStandings(state.Players, state.TotalQuestions, xpByUser)
 
+	dbMatchID := 0
+	if s.DB != nil {
+		dbWinner := winnerID
+		if dbWinner < 0 || isSolo {
+			dbWinner = 0
+		}
+		dbMatchID = s.saveMatchToDB(matchID, state, dbWinner)
+	}
+
 	matchComplete := map[string]interface{}{
+		"db_match_id":      dbMatchID,
+		"quiz_title":       state.QuizTitle,
+		"category":         state.Category,
 		"winner_id":        winnerID,
 		"match_type":       state.MatchType,
 		"forfeit":          false,
@@ -1157,14 +1169,6 @@ func (s *GameRoomService) EndMatch(matchID string) {
 	if s.Hub != nil {
 		s.Hub.SendToRoom(matchID, messageJSON)
 		s.Hub.ClearRoom(matchID)
-	}
-
-	if s.DB != nil {
-		dbWinner := winnerID
-		if dbWinner < 0 || isSolo {
-			dbWinner = 0
-		}
-		s.saveMatchToDB(matchID, state, dbWinner)
 	}
 
 	if s.GamificationService != nil {
@@ -1283,6 +1287,15 @@ func (s *GameRoomService) HandlePlayerDisconnect(matchID string, disconnectedUse
 
 	standings := buildStandings(state.Players, state.TotalQuestions, xpByUser)
 
+	dbMatchID := 0
+	if s.DB != nil {
+		dbWinner := winner.UserID
+		if dbWinner < 0 {
+			dbWinner = 0
+		}
+		dbMatchID = s.saveMatchToDB(matchID, state, dbWinner)
+	}
+
 	if s.Hub != nil {
 		forfeitMsg, _ := json.Marshal(map[string]interface{}{
 			"type": MsgTypePlayerDisconnected,
@@ -1296,6 +1309,9 @@ func (s *GameRoomService) HandlePlayerDisconnect(matchID string, disconnectedUse
 		completeJSON, _ := json.Marshal(map[string]interface{}{
 			"type": MsgTypeMatchComplete,
 			"data": map[string]interface{}{
+				"db_match_id":      dbMatchID,
+				"quiz_title":       state.QuizTitle,
+				"category":         state.Category,
 				"winner_id":        winner.UserID,
 				"match_type":       state.MatchType,
 				"forfeit":          true,
@@ -1310,13 +1326,6 @@ func (s *GameRoomService) HandlePlayerDisconnect(matchID string, disconnectedUse
 		s.Hub.ClearRoom(matchID)
 	}
 
-	if s.DB != nil {
-		dbWinner := winner.UserID
-		if dbWinner < 0 {
-			dbWinner = 0
-		}
-		s.saveMatchToDB(matchID, state, dbWinner)
-	}
 	if s.GamificationService != nil && !winner.IsBot {
 		go func(uid int) {
 			_, _ = s.GamificationService.CheckAndUnlockAchievements(uid, 0, false)
@@ -1397,7 +1406,7 @@ func (s *GameRoomService) saveRoomState(matchID string, state *RoomState) error 
 	return s.Redis.Set(ctx, matchKey, stateJSON, time.Hour).Err()
 }
 
-func (s *GameRoomService) saveMatchToDB(matchID string, state *RoomState, winnerID int) {
+func (s *GameRoomService) saveMatchToDB(matchID string, state *RoomState, winnerID int) int {
 	matchType := state.MatchType
 	if matchType == "" {
 		matchType = "1v1"
@@ -1413,7 +1422,7 @@ func (s *GameRoomService) saveMatchToDB(matchID string, state *RoomState, winner
 	err := s.DB.QueryRow(query, state.QuizID, matchType, winnerID, state.RoomCode, state.HostID, state.ClubID).Scan(&dbMatchID)
 	if err != nil {
 		log.Printf("Failed to save match: %v", err)
-		return
+		return 0
 	}
 
 	for _, player := range state.Players {
@@ -1436,4 +1445,5 @@ func (s *GameRoomService) saveMatchToDB(matchID string, state *RoomState, winner
 	}
 
 	log.Printf("Match %s saved to database (ID: %d)", matchID, dbMatchID)
+	return dbMatchID
 }

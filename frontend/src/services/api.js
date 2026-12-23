@@ -22,7 +22,11 @@ api.interceptors.response.use(
     (error) => {
         const status = error.response?.status
         const reqUrl = error.config?.url || ''
-        const isAuthEndpoint = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/register')
+        const isAuthEndpoint =
+            reqUrl.includes('/auth/login') ||
+            reqUrl.includes('/auth/register') ||
+            reqUrl.includes('/auth/oauth') ||
+            reqUrl.includes('/auth/providers')
 
         if (status === 401 && !isAuthEndpoint) {
             localStorage.removeItem('auth_token')
@@ -41,6 +45,13 @@ export default {
             api.post('/auth/register', { username, email, password }),
         login: (email, password) =>
             api.post('/auth/login', { email, password }),
+        getProviders: () => api.get('/auth/providers'),
+        getOAuthStartUrl: (provider) => {
+            const origin = encodeURIComponent(window.location.origin)
+            return `${API_BASE_URL}/auth/oauth/${provider}?origin=${origin}`
+        },
+        exchangeOAuthTicket: (ticket) =>
+            api.post('/auth/oauth/exchange', { ticket }),
         getMe: () => api.get('/users/me'),
     },
 
@@ -54,6 +65,10 @@ export default {
                 current_password: currentPassword,
                 new_password: newPassword,
             }),
+        startLinkOAuth: (provider) =>
+            api.post(`/users/me/oauth/${provider}/start`, { origin: window.location.origin }),
+        unlinkOAuth: (provider) =>
+            api.delete(`/users/me/oauth/${provider}`),
         getStats: () => api.get('/users/stats'),
         getAnalytics: () => api.get('/users/analytics'),
     },
@@ -125,6 +140,8 @@ export default {
         getHistory: (limit = 20, offset = 0) =>
             api.get('/users/matches', { params: { limit, offset } }),
         getDetail: (matchId) => api.get(`/matches/${matchId}`),
+        createShare: (matchId, payload) =>
+            api.post(`/matches/${matchId || 0}/share`, payload),
     },
 
     llm: {

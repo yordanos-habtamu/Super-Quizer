@@ -20,9 +20,19 @@
               {{ detail.category }} • {{ detail.difficulty?.toUpperCase() }} • {{ detail.match_type?.toUpperCase() }}
             </p>
           </div>
-          <span v-if="detail.completed_at" class="text-xs font-bold text-ink-muted shrink-0">
-            {{ new Date(detail.completed_at).toLocaleString() }}
-          </span>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span v-if="detail.completed_at" class="text-xs font-bold text-ink-muted">
+              {{ new Date(detail.completed_at).toLocaleString() }}
+            </span>
+            <button
+              type="button"
+              @click="shareModalOpen = true"
+              class="hb-btn-grape !py-2 !px-3.5 !min-h-[38px] text-xs"
+            >
+              <Share2 class="w-3.5 h-3.5" :stroke-width="2.5" />
+              <span>Create Post</span>
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
@@ -100,23 +110,91 @@
         </div>
       </div>
     </div>
+
+    <SocialShareModal
+      v-if="detail"
+      :open="shareModalOpen"
+      :match-id="detail.match_id || Number(route.params.id) || 0"
+      :outcome="shareData.outcome"
+      :username="authStore.user?.username || 'Player'"
+      :quiz-title="detail.quiz_title || 'quibble Trivia'"
+      :category="detail.category || ''"
+      :score="shareData.score"
+      :accuracy="shareData.accuracy"
+      :correct-count="shareData.correctCount"
+      :total-questions="shareData.totalQuestions"
+      :xp-earned="0"
+      :elo-delta="shareData.eloDelta"
+      :opponent-name="shareData.opponentName"
+      :opponent-score="shareData.opponentScore"
+      @close="shareModalOpen = false"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Trophy, Clock, Check, X, Lightbulb } from 'lucide-vue-next'
+import { ArrowLeft, Trophy, Clock, Check, X, Lightbulb, Share2 } from 'lucide-vue-next'
 import api from '../services/api'
+import { useAuthStore } from '../store/auth'
 import { useNotificationStore } from '../store/notifications'
 import UserAvatar from '../components/UserAvatar.vue'
+import SocialShareModal from '../components/SocialShareModal.vue'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const notifications = useNotificationStore()
 
 const loading = ref(false)
 const detail = ref(null)
+const shareModalOpen = ref(false)
+
+const shareData = computed(() => {
+  if (!detail.value) {
+    return {
+      outcome: 'win',
+      score: 0,
+      accuracy: 0,
+      correctCount: 0,
+      totalQuestions: 0,
+      eloDelta: 0,
+      opponentName: '',
+      opponentScore: 0,
+    }
+  }
+  const myId = authStore.user?.id
+  const players = detail.value.players || []
+  const me = players.find((p) => p.user_id === myId) || players[0] || {}
+  const opp = players.find((p) => p.user_id !== me.user_id) || null
+  const questions = detail.value.questions || []
+  const correctCount = questions.filter((q) => q.is_correct).length
+  const totalQuestions = questions.length
+  const accuracy = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0
+
+  let outcome = 'win'
+  if (detail.value.match_type === 'solo') {
+    outcome = 'solo'
+  } else if (me.is_winner) {
+    outcome = 'win'
+  } else if (opp && me.score === opp.score) {
+    outcome = 'tie'
+  } else {
+    outcome = 'loss'
+  }
+
+  return {
+    outcome,
+    score: me.score || 0,
+    accuracy,
+    correctCount,
+    totalQuestions,
+    eloDelta: me.elo_delta || 0,
+    opponentName: opp?.username || '',
+    opponentScore: opp?.score || 0,
+  }
+})
 
 const optionReviewClass = (q, oIdx) => {
   if (oIdx === q.correct_index) {

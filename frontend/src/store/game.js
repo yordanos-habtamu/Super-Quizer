@@ -6,7 +6,10 @@ import { useNotificationStore } from './notifications'
 export const useGameStore = defineStore('game', {
     state: () => ({
         matchId: null,
+        dbMatchId: null,
         quizId: null,
+        quizTitle: '',
+        category: '',
         matchType: '1v1', // 1v1, solo, bot, group, club
         opponentId: null,
         opponentUsername: 'Opponent',
@@ -204,6 +207,13 @@ export const useGameStore = defineStore('game', {
 
             ws.on('match_complete', (data) => {
                 this.gameStatus = 'completed'
+                this.dbMatchId = data.db_match_id || null
+                if (data.quiz_title) {
+                    this.quizTitle = data.quiz_title
+                }
+                if (data.category) {
+                    this.category = data.category
+                }
                 this.winnerId = data.winner_id || 0
                 this.matchType = data.match_type || this.matchType
                 this.forfeit = !!data.forfeit
@@ -367,7 +377,10 @@ export const useGameStore = defineStore('game', {
         resetGame() {
             this._clearRetry()
             this.matchId = null
+            this.dbMatchId = null
             this.quizId = null
+            this.quizTitle = ''
+            this.category = ''
             this.matchType = '1v1'
             this.opponentId = null
             this.opponentUsername = 'Opponent'
