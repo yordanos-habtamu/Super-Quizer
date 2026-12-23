@@ -1,133 +1,98 @@
-# QuizMaster - Real-Time Multiplayer Trivia App
+# QuizMaster (Super-Quizer) — Real-Time Multiplayer Trivia Platform
 
-A modern real-time multiplayer trivia web application built with Go and Vue.js.
+A full-stack real-time multiplayer trivia web application built with **Go (Gin, Gorilla WebSocket, PostgreSQL, Redis)** and **Vue 3 (Vite, Pinia, Vue Router, TailwindCSS)**.
 
 ## Features
 
-- 🎯 Real-time multiplayer trivia matches
-- 🔐 JWT-based authentication
-- 🎨 Beautiful glassmorphism UI
-- 🏆 XP, levels, and achievements system
-- 👥 Friends and clubs functionality
-- 🤖 LLM-powered quiz generation
-- 📊 Global and seasonal leaderboards
+- 🎯 **Multiple Game Modes**: Ranked 1v1 ELO matchmaking, Solo Practice, AI `QuizBot` fallback, Direct Friend Challenges & Rematch, and Private Party/Club Rooms (2–20 players)
+- 🔄 **Resilient Real-Time Engine**: Server-authoritative cancellable timers, mid-match reconnection grace window + state sync, keyboard shortcuts (`1`–`4`), Web Audio sound effects, quick emotes, and post-question explanations
+- 🤖 **AI-Powered Quiz Generation**: Multi-provider LLM quiz generator (**Gemini**, **OpenAI**, **Anthropic**) supporting AES-256-GCM encrypted BYOK user API keys and optional server-managed keys
+- ✍️ **Full Quiz Builder**: Create, edit, search, filter, and manage public or club-scoped quizzes without exposing answer keys to players
+- 🏰 **Clubs & Friends**: Discover/join public clubs, private invite codes, owner/admin member roles, live online/in-match presence, friend requests, and user blocking
+- 🏆 **Progression, ELO & Analytics**: Cumulative XP, levels, ranks, ELO/MMR tiers (`Bronze` → `Legend`), Global / Seasonal / Club / Friends leaderboards, event-driven achievement unlocking with live toasts, daily login streaks, match history, question-by-question review, and category mastery analytics
+- 🚀 **Production-Ready**: Auto-running versioned SQL migrations, Redis Pub/Sub multi-instance WebSocket bridge, rate limiting, structured `slog` logging, graceful shutdown, Docker Compose, and GitHub Actions CI
 
-## Tech Stack
+---
 
-### Backend
-- **Go** - Main language
-- **Gin** - HTTP web framework
-- **Gorilla WebSocket** - WebSocket support
-- **PostgreSQL** - Database
-- **Redis** - Real-time state and caching
-- **JWT** - Authentication
+## Quick Start (Docker Compose — Recommended)
 
-### Frontend
-- **Vue 3** - Progressive JavaScript framework
-- **Vite** - Build tool
-- **Pinia** - State management
-- **Vue Router** - Routing
-- **TailwindCSS** - Styling
-- **Axios** - HTTP client
+Requires only Docker — automatically starts PostgreSQL, Redis, runs all migrations & default quiz seeds, and serves the app:
 
-## Getting Started
+```bash
+docker compose up --build
+```
+
+- **Frontend**: `http://localhost:5173`
+- **Backend API**: `http://localhost:7000`
+- **Health Check**: `http://localhost:7000/health`
+
+---
+
+## Local Development Setup (Without Docker)
 
 ### Prerequisites
-
 - Go 1.24+
-- Node.js 18+
-- PostgreSQL
-- Redis
+- Node.js 20+
+- PostgreSQL 15+
+- Redis 7+
 
-### Backend Setup
-
-1. Install dependencies:
-```bash
-go mod download
-```
-
-2. Setup database:
-```bash
-# Create database
-createdb quizapp
-
-# Run migrations
-psql -d quizapp -f migrations/001_init.sql
-```
-
-3. Configure environment:
+### Backend
 ```bash
 cp .env.example .env
-# Edit .env with your configuration
+# Edit .env with your PostgreSQL / Redis credentials and secrets
+./setup_db.sh          # Creates DB, applies migrations 001..007, seeds default quizzes
+go run ./cmd/server    # Runs on http://localhost:7000 (auto-migrates on boot)
 ```
 
-4. Run the server:
-```bash
-go run cmd/server/main.go
-```
-
-The backend will start on `http://localhost:8080`
-
-### Frontend Setup
-
-1. Navigate to frontend directory:
+### Frontend
 ```bash
 cd frontend
+cp .env.example .env
+npm ci
+npm run dev            # Runs on http://localhost:5173
 ```
 
-2. Install dependencies:
+---
+
+## Running Tests
+
+### Backend (with race detector)
 ```bash
-npm install
+go vet ./...
+go test -race -v ./...
 ```
 
-3. Run development server:
+### Frontend (Vitest + Vite build)
 ```bash
-npm run dev
+cd frontend
+npm test
+npm run build
 ```
 
-The frontend will start on `http://localhost:5173`
+---
 
 ## Project Structure
 
 ```
-QuizApp/
-├── cmd/
-│   └── server/          # Main application entry
+Super-Quizer/
+├── cmd/server/           # Main Go entry point, routes, graceful shutdown
 ├── internal/
-│   ├── api/             # API handlers
-│   ├── auth/            # Authentication logic
-│   ├── game/            # Game engine
-│   ├── quiz/            # Quiz management
-│   ├── users/           # User management
-│   ├── clubs/           # Clubs/groups
-│   ├── llm/             # LLM integration
-│   ├── utils/           # Utilities
-│   └── config/          # Configuration
-├── migrations/          # Database migrations
-├── frontend/
-│   └── src/
-│       ├── components/  # Vue components
-│       ├── views/       # Page views
-│       ├── store/       # Pinia stores
-│       ├── services/    # API services
-│       └── router/      # Vue Router config
-└── pkg/                 # Public packages
+│   ├── api/              # HTTP & WebSocket handlers + rate limiter middleware
+│   ├── auth/             # JWT authentication & bcrypt hashing
+│   ├── clubs/            # Clubs, invite codes & role management
+│   ├── config/           # .env & environment configuration
+│   ├── db/               # Idempotent SQL migration runner
+│   ├── game/             # Hub (Redis Pub/Sub), Matchmaking, Rooms, ELO, Lobbies, Challenges, History, Gamification
+│   ├── llm/              # Gemini / OpenAI / Anthropic quiz generation
+│   ├── quiz/             # Quiz CRUD, validation & answer-stripped summaries
+│   ├── users/            # Profiles, XP/levels, ELO, friends & blocking
+│   └── utils/            # AES-256-GCM encryption for BYOK LLM keys
+├── migrations/           # Ordered PostgreSQL SQL migrations & seed data
+├── frontend/             # Vue 3 + Pinia + TailwindCSS SPA + Nginx Docker config
+├── Dockerfile            # Multi-stage Go backend image
+├── docker-compose.yml    # Full-stack Postgres + Redis + Backend + Frontend
+└── .github/workflows/    # GitHub Actions CI pipeline
 ```
-
-## Development Status
-
-### ✅ Phase 0: Project Setup (COMPLETED)
-- Git repository initialized
-- Go backend structure created
-- Vue 3 frontend initialized
-- Authentication system implemented
-- Database schema designed
-
-### 🚧 Next Steps
-- Phase 1: Core Backend Services
-- Phase 2: Real-Time Game Engine
-- Phase 3: Enhanced Frontend UI
-- Phase 4: LLM Integration
 
 ## License
 
